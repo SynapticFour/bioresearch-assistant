@@ -18,7 +18,7 @@ services:
       retries: 5
 
   backend:
-    image: ghcr.io/synapticfour/bioresearch-assistant-backend:${BRA_VERSION}
+    image: ghcr.io/synapticfour/bioresearch-assistant-full:${BRA_VERSION}
     platform: ${DOCKER_PLATFORM:-linux/amd64}
     environment:
       DATABASE_URL: postgresql+asyncpg://${DB_USER:-bioresearch}:${DB_PASSWORD:?Set DB_PASSWORD}@postgres:5432/${DB_NAME:-bioresearch}
@@ -44,7 +44,7 @@ services:
       - "8000:8000"
 
   frontend:
-    image: ghcr.io/synapticfour/bioresearch-assistant-frontend:${BRA_VERSION}
+    image: ghcr.io/synapticfour/bioresearch-assistant-ui:${BRA_VERSION}
     platform: ${DOCKER_PLATFORM:-linux/amd64}
     depends_on:
       - backend
