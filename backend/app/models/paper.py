@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
+from app.core.profile import is_demo_profile
 
 # paraphrase-multilingual-mpnet-base-v2 produces 768-dim embeddings (DE/EN/50+ languages)
 EMBEDDING_DIM = 768
@@ -16,7 +17,7 @@ EMBEDDING_DIM = 768
 _json_type = JSONB().with_variant(JSON(), "sqlite") if not os.environ.get("TESTING") else JSON()
 
 # SQLite (tests) does not support pgvector — use JSON when TESTING=1
-if os.environ.get("TESTING"):
+if os.environ.get("TESTING") or is_demo_profile():
     _embedding_type = JSON()
 else:
     from pgvector.sqlalchemy import Vector

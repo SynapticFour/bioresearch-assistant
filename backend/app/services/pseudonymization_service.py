@@ -15,11 +15,12 @@ from typing import Any
 
 from app.core.config import get_settings
 from app.core.encryption import decrypt_mapping, encrypt_mapping
+from app.core.profile import is_demo_profile
 
 TESTING_MODE = os.environ.get("TESTING") == "1"
 RAILWAY_MODE = os.environ.get("DEPLOYMENT", "").strip().lower() == "railway"
-# Skip Presidio/spaCy in tests and on Railway (no model weights). Regex still detects PERSON.
-_LIGHTWEIGHT_PII = TESTING_MODE or RAILWAY_MODE
+# Skip Presidio/spaCy in tests, on Railway, and in the demo image. Regex still detects PERSON.
+_LIGHTWEIGHT_PII = TESTING_MODE or RAILWAY_MODE or is_demo_profile()
 
 if _LIGHTWEIGHT_PII:
     # Lightweight stand-in types for unit tests.

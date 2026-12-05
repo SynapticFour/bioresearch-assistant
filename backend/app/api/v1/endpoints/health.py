@@ -5,6 +5,7 @@ import os
 import shutil
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends
@@ -126,6 +127,23 @@ async def _compute_features() -> dict[str, bool]:
     return features
 
 
+def _question_text_leaves_this_host(settings: object, backend: str) -> bool:
+    """True when the question text is sent to a host outside this machine.
+
+    A local Ollama or a single-label on-prem inference name stays here.
+    Anthropic and a dotted API host such as Groq do not.
+    """
+    if backend == "anthropic":
+        return True
+    if backend != "openai_compatible":
+        return False
+    base = (getattr(settings, "openai_api_base", None) or "").strip()
+    host = (urlsplit(base).hostname or "").lower()
+    if host in {"localhost", "127.0.0.1", "::1"}:
+        return False
+    return "." in host
+
+
 @router.get("", response_model=dict[str, Any])
 async def health_check() -> dict[str, Any]:
     """Basic liveness probe: returns 200 if the API is running.
@@ -138,7 +156,7 @@ async def health_check() -> dict[str, Any]:
     from app.core.llm_choice import llm_catalog, resolve_backend
 
     backend = resolve_backend(settings)
-    data_sovereignty = "partial" if backend == "anthropic" else "full"
+    data_sovereignty = "partial" if _question_text_leaves_this_host(settings, backend) else "full"
     return {
         "status": "healthy",
         "version": settings.version,
@@ -149,6 +167,7 @@ async def health_check() -> dict[str, Any]:
         "gaia_x_alignment": True,
         "features": features,
         "deployment": (settings.deployment or "").lower(),
+        "profile": os.environ.get("BRA_PROFILE", "").strip().lower() or "full",
         "data_sovereignty": data_sovereignty,
         "llm": llm_catalog(settings),
         "ga4gh_backend": {

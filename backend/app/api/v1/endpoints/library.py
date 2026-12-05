@@ -20,6 +20,7 @@ from app.core.database import get_db
 from app.core.isolation import apply_scope, get_scope_filter, get_scope_values
 from app.core.limiter import limiter
 from app.core.llm_choice import resolve_model_label
+from app.core.profile import is_demo_profile
 from app.models.paper import Paper
 from app.schemas.pubmed import PubMedArticle, PubMedSearchResponse
 from app.schemas.rag import RAGRequest, RAGResponse
@@ -296,6 +297,15 @@ async def rag_ask(
     current_user: dict = Depends(get_current_user),
 ) -> RAGResponse:
     """RAG: Frage embedden, Top-K Papers holen, Kontext bauen, LLM antworten."""
+    if is_demo_profile():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "This demo image has no local embedding model. "
+                "Summaries use the configured API model. "
+                "Semantic search over the library is the full image."
+            ),
+        )
     question = (body.question or "").strip()
     if not question:
         raise HTTPException(

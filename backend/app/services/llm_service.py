@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import os
 import re
 
 import httpx
@@ -12,8 +13,22 @@ from app.schemas.llm import BiologicalEntities, PaperSummary
 
 logger = logging.getLogger(__name__)
 
-# Default timeout for LLM API calls (RAG can take up to 5 min with large models)
-LLM_TIMEOUT = 300.0  # 5 Minuten für RAG
+# Local Ollama on a laptop can take minutes. The demo sets LLM_TIMEOUT (Groq).
+LLM_TIMEOUT = 300.0
+
+
+def llm_timeout_seconds() -> float:
+    """Read LLM_TIMEOUT. Empty or out of range keeps the 300 second laptop default."""
+    raw = os.environ.get("LLM_TIMEOUT", "").strip()
+    if not raw:
+        return LLM_TIMEOUT
+    try:
+        value = float(raw)
+    except ValueError:
+        return LLM_TIMEOUT
+    if not (1.0 <= value <= LLM_TIMEOUT):
+        return LLM_TIMEOUT
+    return value
 
 
 class LLMServiceError(Exception):
@@ -79,7 +94,7 @@ class LLMService:
         self._openai_model = openai_model if openai_model is not None else settings.openai_model
         ok = openai_api_key if openai_api_key is not None else settings.openai_api_key
         self._openai_api_key = (ok or "").strip()
-        self._client = http_client or httpx.AsyncClient(timeout=LLM_TIMEOUT)
+        self._client = http_client or httpx.AsyncClient(timeout=llm_timeout_seconds())
         self._own_client = http_client is None
         self._anthropic_client: object | None = None
 
