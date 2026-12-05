@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import get_current_user
 from app.core.database import get_db
 from app.core.limiter import limiter
+from app.core.profile import is_demo_profile
 from app.schemas.blast import (
     BLASTParams,
     BLASTResultsResponse,
@@ -84,6 +85,15 @@ async def blast_search(
     current_user: dict = Depends(get_current_user),
 ) -> BLASTSearchResponse:
     """Start BLAST search (WES + Nextflow). Returns run_id; poll GET /blast/results/{run_id}."""
+    if is_demo_profile():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "This demo image has no local BLAST, Nextflow, or JRE. "
+                "Workflow runs are Ferrum WES at /ga4gh/wes/v1. "
+                "The demo executes only workflows on the host allowlist."
+            ),
+        )
     params = BLASTParams(
         database=body.database,
         evalue=body.evalue if body.evalue is not None else 0.001,

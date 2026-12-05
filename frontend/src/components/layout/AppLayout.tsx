@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { DemoInstallNote } from "@/components/DemoInstallNote";
+import { useHealth } from "@/hooks/useHealth";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
 import { authService } from "@/services/auth";
@@ -8,6 +10,8 @@ export function AppLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [authGate, setAuthGate] = useState<"loading" | "ok" | "login">("loading");
   const location = useLocation();
+  const health = useHealth();
+  const demo = health.data?.profile === "demo";
 
   useEffect(() => {
     let cancelled = false;
@@ -53,6 +57,11 @@ export function AppLayout() {
           sidebarCollapsed={sidebarCollapsed}
         />
         <main className="flex-1 overflow-auto bg-background p-6 scrollbar-thin">
+          {demo ? (
+            <div className="mb-4">
+              <DemoInstallNote compact />
+            </div>
+          ) : null}
           <Outlet />
         </main>
       </div>

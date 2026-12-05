@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
+from app.core.profile import is_demo_profile
 from app.models.paper import EMBEDDING_DIM
 
 
@@ -16,7 +17,7 @@ def _default_meta() -> dict:
 
 
 _json_type = JSONB().with_variant(JSON(), "sqlite") if not os.environ.get("TESTING") else JSON()
-if os.environ.get("TESTING"):
+if os.environ.get("TESTING") or is_demo_profile():
     _embedding_type = JSON()
 else:
     from pgvector.sqlalchemy import Vector

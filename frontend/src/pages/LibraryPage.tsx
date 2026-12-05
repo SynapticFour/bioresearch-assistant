@@ -717,6 +717,13 @@ export function LibraryPage() {
           <h2 className="text-lg font-semibold text-slate-800">
             Stelle eine Frage an deine Bibliothek
           </h2>
+          {!features.embeddings && (
+            <p className="text-sm text-slate-600">
+              Diese Umgebung wählt Papers per Stichwort und schickt die Frage an
+              die konfigurierte API. Eine lokale Installation wählt sie über
+              Embeddings und behält das Modell auf dem Rechner.
+            </p>
+          )}
           <textarea
             value={ragQuestion}
             onChange={(e) => setRagQuestion(e.target.value)}

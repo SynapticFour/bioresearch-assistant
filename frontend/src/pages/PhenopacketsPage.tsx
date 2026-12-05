@@ -9,7 +9,9 @@ import {
   type PhenopacketItem,
   type PhenopacketAssetSummary,
 } from "@/api/endpoints";
+import { DemoInstallNote } from "@/components/DemoInstallNote";
 import { useToast } from "@/contexts/ToastContext";
+import { useHealth } from "@/hooks/useHealth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -108,6 +110,8 @@ export function PhenopacketsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { showSuccess, showError } = useToast();
+  const healthQuery = useHealth();
+  const demoInstall = healthQuery.data?.profile === "demo";
   const [createOpen, setCreateOpen] = useState(false);
   const [createStep, setCreateStep] = useState<1 | 2 | 3>(1);
   const [clinicalText, setClinicalText] = useState("");
@@ -158,6 +162,7 @@ export function PhenopacketsPage() {
   const { data: list = [], isLoading } = useQuery({
     queryKey: ["phenopackets"],
     queryFn: () => phenopackets.list(),
+    enabled: healthQuery.isSuccess && !demoInstall,
   });
 
   const createMutation = useMutation({
@@ -218,6 +223,14 @@ export function PhenopacketsPage() {
     });
   }, [form, createMutation, showError]);
 
+  if (demoInstall) {
+    return (
+      <div className="space-y-6">
+        <h1 className="text-2xl font-semibold text-slate-800">Phenopackets</h1>
+        <DemoInstallNote />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

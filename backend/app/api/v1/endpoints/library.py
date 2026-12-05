@@ -20,6 +20,7 @@ from app.core.database import get_db
 from app.core.isolation import apply_scope, get_scope_filter, get_scope_values
 from app.core.limiter import limiter
 from app.core.llm_choice import resolve_model_label
+from app.core.profile import is_demo_profile
 from app.models.paper import Paper
 from app.schemas.pubmed import PubMedArticle, PubMedSearchResponse
 from app.schemas.rag import RAGRequest, RAGResponse
@@ -304,6 +305,30 @@ async def rag_ask(
         )
     service = RAGService()
     try:
+        if is_demo_profile():
+            scope = get_scope_filter(current_user)
+            stmt = apply_scope(select(Paper), Paper, scope)
+            rows = (await db.execute(stmt)).scalars().all()
+            result = await service.answer_by_keywords(
+                question=question,
+                papers=list(rows),
+                top_k=body.top_k,
+                language=(body.language or "de").strip().lower() or "de",
+            )
+            if (body.language or "de").strip().lower() == "en":
+                note = (
+                    "Demo: papers were chosen by keyword. "
+                    "A local install chooses them with embeddings "
+                    "and keeps the model on that machine.\n\n"
+                )
+            else:
+                note = (
+                    "Demo: die Papers wurden per Stichwort gewählt. "
+                    "Eine lokale Installation wählt sie über Embeddings "
+                    "und behält das Modell auf dem Rechner.\n\n"
+                )
+            result.answer = note + result.answer
+            return result
         result = await service.answer(
             question=question,
             db=db,

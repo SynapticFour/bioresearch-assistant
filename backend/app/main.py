@@ -18,6 +18,7 @@ from app.api.v1.endpoints import wes as wes_ep
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.limiter import limiter
+from app.core.profile import is_demo_profile
 from app.services.ferrum_backend import maybe_proxy_ferrum
 
 # Configure logging before other imports that may log
@@ -47,6 +48,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifespan: startup and shutdown hooks."""
     assert_testing_env_safe()
     get_settings().assert_runtime_hardened()
+    if is_demo_profile():
+        import app.models  # noqa: F401
+        from app.core.database import Base, get_engine_instance
+
+        async with get_engine_instance().begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        logger.info("Demo profile: SQLite schema ready, WES/DRS follow Ferrum when configured")
     logger.info("Starting BioResearch Assistant API")
     yield
     from app.services.llm_service import close_llm_service

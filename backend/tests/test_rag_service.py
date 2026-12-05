@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.rag import RAGResponse
 from app.services.llm_service import LLMService, LLMServiceError
-from app.services.rag_service import MAX_CONTEXT_CHARS, RAGService
+from app.services.rag_service import MAX_CONTEXT_CHARS, RAGService, keyword_score
 
 
 def _make_mock_paper(pmid: str, title: str, abstract: str, score: float = 85.0) -> MagicMock:
@@ -227,3 +227,36 @@ async def test_notebook_ai_assist_without_linked_papers(mocker):
     service._complete.assert_called()
     call_kw = service._complete.call_args[1]
     assert "Lab notes here" in (call_kw.get("user") or "")
+
+
+def test_keyword_score_weights_title_over_abstract():
+    """Title hits count three times an abstract hit. Stopwords do not count."""
+    assert keyword_score("die BRCA1 cancer", "BRCA1 review", "unrelated text") == 3
+    assert keyword_score("die BRCA1 cancer", "other title", "cancer risk") == 1
+    assert keyword_score("und oder", "BRCA1", "cancer") == 0
+
+
+@pytest.mark.asyncio
+async def test_answer_by_keywords_skips_embeddings():
+    """Demo retrieval ranks stored papers and does not call the embedding model."""
+    papers = [
+        _make_mock_paper("1", "Dosing schedule", "No overlap here.", 0),
+        _make_mock_paper("2", "Other topic", "Metformin lowers glucose.", 0),
+    ]
+    embedding = MagicMock()
+    embedding.find_similar = AsyncMock()
+    llm = MagicMock()
+    llm.rag_answer = AsyncMock(return_value="Metformin senkt Glukose.")
+    service = RAGService(embedding_service=embedding, llm_service=llm)
+
+    result = await service.answer_by_keywords(
+        question="Was bewirkt Metformin?",
+        papers=papers,
+        top_k=3,
+        language="de",
+    )
+
+    embedding.find_similar.assert_not_called()
+    assert result.context_papers == 1
+    assert result.sources[0].pmid == "2"
+    assert "Metformin" in result.answer

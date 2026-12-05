@@ -10,9 +10,10 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
+from app.core.profile import is_demo_profile
 
-# SQLite (tests) has no native UUID — use String(36)
-if os.environ.get("TESTING"):
+# SQLite (tests and the demo image) has no native UUID — use String(36)
+if os.environ.get("TESTING") or is_demo_profile():
     _json_type = JSON()
     _id_type = String(36)
 else:
