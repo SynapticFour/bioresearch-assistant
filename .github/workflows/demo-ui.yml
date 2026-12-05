@@ -2,6 +2,12 @@ name: Publish demo UI
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag to publish
+        required: true
+        default: v0.2.5
+        type: string
 
 permissions:
   contents: read
@@ -35,7 +41,7 @@ jobs:
             VITE_API_URL=/bra
             VITE_BASE=/bra/
           tags: |
-            ghcr.io/synapticfour/bioresearch-assistant-demo-ui:v0.2.4
+            ghcr.io/synapticfour/bioresearch-assistant-demo-ui:${{ inputs.tag }}
             ghcr.io/synapticfour/bioresearch-assistant-demo-ui:${{ github.sha }}
           cache-from: type=gha,scope=bra-frontend-demo
           cache-to: type=gha,mode=max,scope=bra-frontend-demo
