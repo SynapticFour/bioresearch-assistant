@@ -42,7 +42,10 @@ export function LoginPage() {
             <Button
               className="mt-3 w-full"
               variant="outline"
-              onClick={() => (window.location.href = "/")}
+              onClick={() => {
+                const base = String(import.meta.env.BASE_URL || "/");
+                window.location.href = base.endsWith("/") ? base : `${base}/`;
+              }}
             >
               Ohne Login fortfahren
             </Button>

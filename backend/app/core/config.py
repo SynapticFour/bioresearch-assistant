@@ -386,7 +386,8 @@ class Settings(BaseSettings):
     def allows_unauthenticated_dev(self) -> bool:
         """True only for explicit local/test deploys — not the empty default."""
         dep = (self.deployment or "").strip().lower()
-        return dep in ("local", "development", "test")
+        # demo is the public slim image: auth stays off until a broker client exists.
+        return dep in ("local", "development", "test", "demo")
 
     @property
     def is_production_runtime(self) -> bool:
