@@ -1,5 +1,8 @@
 # Slim demo image. Groq is an HTTP API. Workflow runs are Ferrum WES.
-# Build: docker build -f Dockerfile.demo -t bra-demo:slim .
+# Build from this directory: docker build -f Dockerfile.demo -t bra-demo:slim .
+# Login uses the same broker as Ferrum. Set OIDC_ISSUER to that broker
+# (http://aai-broker:8080 inside the demo compose) and OIDC_PROFILE=broker.
+# Do not add a second Keycloak. OPENAI_API_KEY is not baked into the image.
 FROM python:3.12-slim
 WORKDIR /app
 COPY requirements-demo.txt .
