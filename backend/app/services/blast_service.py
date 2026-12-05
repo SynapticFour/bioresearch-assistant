@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.isolation import apply_scope, get_scope_filter
+from app.core.profile import is_demo_profile
 from app.models.paper import Paper
 from app.schemas.blast import HSP, BLASTHit, BLASTParams, BLASTResults, BLASTStatistics
 from app.schemas.wes import RunRequest, State
@@ -22,8 +23,8 @@ logger = logging.getLogger(__name__)
 
 TESTING_MODE = os.environ.get("TESTING") == "1"
 
-if not TESTING_MODE:
-    # Biopython BLAST XML parser (imports native extensions); safe only outside sandbox testing.
+if not TESTING_MODE and not is_demo_profile():
+    # Biopython is the local-install parser. The demo image does not ship it.
     from Bio.Blast import NCBIXML
 
 
@@ -150,7 +151,12 @@ def _parse_blast_xml(xml_path: Path) -> BLASTResults:
         statistics.top_hit_ids = [h.hit_id for h in hits[:20]]
         return BLASTResults(run_id="", hits=hits, statistics=statistics)
 
-    # Production path: Biopython NCBIXML.
+    # Local install path: Biopython NCBIXML. The demo image has no Biopython.
+    if "NCBIXML" not in globals():
+        raise RuntimeError(
+            "BLAST XML parsing needs Biopython. "
+            "That package is in the local install, not this demo image."
+        )
     hits: list[BLASTHit] = []
     statistics = BLASTStatistics(num_hits=0, top_hit_ids=[])
 
