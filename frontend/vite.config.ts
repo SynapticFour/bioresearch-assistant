@@ -6,6 +6,7 @@ import { defineConfig } from "vitest/config";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
+  base: process.env.VITE_BASE || "/",
   plugins: [react()],
   build: {
     target: "es2022",

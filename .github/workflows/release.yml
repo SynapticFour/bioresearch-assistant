@@ -91,6 +91,21 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Build and push demo frontend
+        uses: docker/build-push-action@v7
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: true
+          build-args: |
+            VITE_API_URL=/bra
+            VITE_BASE=/bra/
+          tags: |
+            ghcr.io/synapticfour/bioresearch-assistant-frontend:${{ env.BRA_RELEASE_VERSION }}-demo
+            ghcr.io/synapticfour/bioresearch-assistant-frontend:${{ github.sha }}-demo
+          cache-from: type=gha,scope=bra-frontend-demo
+          cache-to: type=gha,mode=max,scope=bra-frontend-demo
+
       - name: Build offline app bundle
         if: github.event_name == 'workflow_dispatch'
         env:
