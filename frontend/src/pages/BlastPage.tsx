@@ -83,7 +83,9 @@ export function BlastPage() {
           </div>
         ) : (
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            ⚠️ BLAST nicht installiert — siehe docs/TOOLS-SETUP.md
+            BLAST läuft in dieser Umgebung nicht. Eine lokale Installation bringt
+            BLAST und Nextflow mit. Workflows der Demo laufen über Ferrum und nur
+            für die Allowlist.
           </div>
         )}
         {features.nextflow ? (
@@ -92,7 +94,9 @@ export function BlastPage() {
           </div>
         ) : (
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            ⚠️ Nextflow nicht installiert — siehe docs/TOOLS-SETUP.md
+            Nextflow läuft in dieser Umgebung nicht. Eine lokale Installation
+            startet Workflows auf dem eigenen Rechner. Diese Demo reicht sie an
+            Ferrum weiter.
           </div>
         )}
         <div>

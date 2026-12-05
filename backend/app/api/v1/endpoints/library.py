@@ -297,15 +297,6 @@ async def rag_ask(
     current_user: dict = Depends(get_current_user),
 ) -> RAGResponse:
     """RAG: Frage embedden, Top-K Papers holen, Kontext bauen, LLM antworten."""
-    if is_demo_profile():
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=(
-                "This demo image has no local embedding model. "
-                "Summaries use the configured API model. "
-                "Semantic search over the library is the full image."
-            ),
-        )
     question = (body.question or "").strip()
     if not question:
         raise HTTPException(
@@ -314,6 +305,30 @@ async def rag_ask(
         )
     service = RAGService()
     try:
+        if is_demo_profile():
+            scope = get_scope_filter(current_user)
+            stmt = apply_scope(select(Paper), Paper, scope)
+            rows = (await db.execute(stmt)).scalars().all()
+            result = await service.answer_by_keywords(
+                question=question,
+                papers=list(rows),
+                top_k=body.top_k,
+                language=(body.language or "de").strip().lower() or "de",
+            )
+            if (body.language or "de").strip().lower() == "en":
+                note = (
+                    "Demo: papers were chosen by keyword. "
+                    "A local install chooses them with embeddings "
+                    "and keeps the model on that machine.\n\n"
+                )
+            else:
+                note = (
+                    "Demo: die Papers wurden per Stichwort gewählt. "
+                    "Eine lokale Installation wählt sie über Embeddings "
+                    "und behält das Modell auf dem Rechner.\n\n"
+                )
+            result.answer = note + result.answer
+            return result
         result = await service.answer(
             question=question,
             db=db,

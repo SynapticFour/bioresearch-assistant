@@ -1,6 +1,7 @@
 """RAG service: question → similar papers → context → LLM answer with sources."""
 
 import logging
+import re
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +21,51 @@ from app.services.llm_service import LLMService, LLMServiceError, get_llm_servic
 logger = logging.getLogger(__name__)
 
 MAX_CONTEXT_CHARS = 4000  # Schneller für Mistral 7B
+
+# Demo retrieval has no embedding model. Tokens shorter than 3 characters and
+# these function words do not select a paper.
+_KEYWORD_STOP = frozenset(
+    {
+        "und",
+        "oder",
+        "der",
+        "die",
+        "das",
+        "ein",
+        "eine",
+        "für",
+        "mit",
+        "von",
+        "auf",
+        "ist",
+        "sind",
+        "the",
+        "and",
+        "for",
+        "with",
+        "from",
+        "that",
+        "this",
+        "was",
+        "are",
+    }
+)
+
+
+def keyword_score(question: str, title: str, abstract: str) -> int:
+    """Count question tokens in the title (weight 3) and the abstract (weight 1)."""
+    tokens = [
+        token
+        for token in re.findall(r"[\w-]{3,}", (question or "").lower())
+        if token not in _KEYWORD_STOP
+    ]
+    if not tokens:
+        return 0
+    title_l = (title or "").lower()
+    abstract_l = (abstract or "").lower()
+    return sum(
+        (3 if token in title_l else 0) + (1 if token in abstract_l else 0) for token in tokens
+    )
 
 
 class RAGService:
@@ -76,7 +122,48 @@ class RAGService:
                 "Keine Papers mit Embeddings gefunden. "
                 "Bitte erst Papers speichern und ggf. /library/reembed-all aufrufen."
             )
+        return await self._answer_with_papers(question, papers, language)
 
+    async def answer_by_keywords(
+        self,
+        question: str,
+        papers: list[Any],
+        *,
+        top_k: int = 3,
+        language: str = "de",
+    ) -> RAGResponse:
+        """Demo path: pick papers by keyword overlap, then ask the configured API model."""
+        question = (question or "").strip()
+        if not question:
+            raise ValueError("question must not be empty")
+        question = sanitize_for_llm(question)
+        ranked = sorted(
+            papers,
+            key=lambda paper: keyword_score(question, paper.title or "", paper.abstract or ""),
+            reverse=True,
+        )
+        picked = [
+            paper
+            for paper in ranked
+            if keyword_score(question, paper.title or "", paper.abstract or "") > 0
+        ][:top_k]
+        if not picked:
+            raise ValueError(
+                "Kein gespeichertes Paper enthält diese Stichworte. "
+                "Eine lokale Installation sucht zusätzlich über Embeddings."
+            )
+        token_count = max(len(re.findall(r"[\w-]{3,}", question.lower())), 1)
+        for paper in picked:
+            hits = keyword_score(question, paper.title or "", paper.abstract or "")
+            paper._similarity_score = min(100.0, (hits / token_count) * 100.0)
+        return await self._answer_with_papers(question, picked, language)
+
+    async def _answer_with_papers(
+        self,
+        question: str,
+        papers: list[Any],
+        language: str,
+    ) -> RAGResponse:
         context_parts: list[str] = []
         sources_with_used: list[tuple[Any, int]] = []
         total_chars = 0
