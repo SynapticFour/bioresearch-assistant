@@ -3,16 +3,16 @@ set -euo pipefail
 
 OUTPUT_DIR="./offline-bundle"
 VERSION="${BRA_VERSION:?set BRA_VERSION}"
-BACKEND_IMAGE="ghcr.io/synapticfour/bioresearch-assistant-backend:${VERSION}"
-FRONTEND_IMAGE="ghcr.io/synapticfour/bioresearch-assistant-frontend:${VERSION}"
+BACKEND_IMAGE="ghcr.io/synapticfour/bioresearch-assistant-full:${VERSION}"
+FRONTEND_IMAGE="ghcr.io/synapticfour/bioresearch-assistant-ui:${VERSION}"
 POSTGRES_IMAGE="pgvector/pgvector:pg16"
 OLLAMA_IMAGE="ollama/ollama:${OLLAMA_IMAGE_TAG:-0.33.3}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --output-dir) OUTPUT_DIR="$2"; shift 2 ;;
-    --version) VERSION="$2"; BACKEND_IMAGE="ghcr.io/synapticfour/bioresearch-assistant-backend:${VERSION}"
-      FRONTEND_IMAGE="ghcr.io/synapticfour/bioresearch-assistant-frontend:${VERSION}"; shift 2 ;;
+    --version) VERSION="$2"; BACKEND_IMAGE="ghcr.io/synapticfour/bioresearch-assistant-full:${VERSION}"
+      FRONTEND_IMAGE="ghcr.io/synapticfour/bioresearch-assistant-ui:${VERSION}"; shift 2 ;;
     --backend-image) BACKEND_IMAGE="$2"; shift 2 ;;
     --frontend-image) FRONTEND_IMAGE="$2"; shift 2 ;;
     *) echo "Unknown arg: $1"; exit 1 ;;

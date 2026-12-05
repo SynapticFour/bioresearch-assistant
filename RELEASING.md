@@ -11,7 +11,8 @@ This repository follows Semantic Versioning (`MAJOR.MINOR.PATCH`).
 4. Push the tag:
    - `git push origin vX.Y.Z`
 5. Verify the GitHub Release from that tag:
-   - `ghcr.io/synapticfour/bioresearch-assistant-backend:vX.Y.Z` and `ghcr.io/synapticfour/bioresearch-assistant-frontend:vX.Y.Z` (also tagged with the commit SHA)
+   - Public, anonymous pull: `ghcr.io/synapticfour/bioresearch-assistant-full:vX.Y.Z` (full backend), `ghcr.io/synapticfour/bioresearch-assistant-ui:vX.Y.Z` (UI at `/`), `ghcr.io/synapticfour/bioresearch-assistant-demo:vX.Y.Z` (slim API), `ghcr.io/synapticfour/bioresearch-assistant-demo-ui:vX.Y.Z` (UI at `/bra/`).
+   - The same manifests are also tagged `bioresearch-assistant-backend` and `bioresearch-assistant-frontend`. Those two packages were created private. An Actions token cannot change that, so an anonymous pull of those names stays 403. `docker-compose.prod.yml` uses the public names.
    - `install.sh`, `import.sh`, `SHA256SUMS.txt`
 6. The offline bundle and the models bundle are not Release assets. A tag does not build them. Distribution: [docs/RELEASING.md](docs/RELEASING.md).
 
