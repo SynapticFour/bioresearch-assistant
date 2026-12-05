@@ -9,6 +9,12 @@ const API_URL =
 
 const fetchOpts: RequestInit = { credentials: "include" };
 
+function appLoginPath(): string {
+  const base = String(import.meta.env.BASE_URL || "/");
+  const trimmed = base.endsWith("/") ? base.slice(0, -1) : base;
+  return `${trimmed}/login`;
+}
+
 export interface AuthStatusResponse {
   auth_enabled: boolean;
   mode: string;
@@ -59,7 +65,7 @@ export const authService = {
         idpLogoutUrl = body.idp_logout_url ?? null;
       }
     } finally {
-      window.location.href = idpLogoutUrl || "/login";
+      window.location.href = idpLogoutUrl || appLoginPath();
     }
   },
 
