@@ -1,0 +1,33 @@
+name: Make container packages public
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  public:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set GHCR package visibility to public
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/make-packages-public.sh
+
+      - name: Confirm an anonymous pull sees the tags
+        run: |
+          set -euo pipefail
+          docker logout ghcr.io || true
+          for img in \
+            ghcr.io/synapticfour/bioresearch-assistant-backend:v0.2.3 \
+            ghcr.io/synapticfour/bioresearch-assistant-frontend:v0.2.3 \
+            ghcr.io/synapticfour/bioresearch-assistant-frontend:v0.2.3-demo \
+            ghcr.io/synapticfour/bioresearch-assistant-demo:v0.2.3
+          do
+            echo "=== $img ==="
+            docker buildx imagetools inspect "$img"
+          done
