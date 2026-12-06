@@ -24,6 +24,8 @@ SentenceTransformer('sentence-transformers/paraphrase-multilingual-mpnet-base-v2
 print('Embedding model downloaded.')\
 "
 COPY . .
+ARG APP_VERSION=0.2.0
+ENV APP_VERSION=${APP_VERSION}
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

@@ -10,7 +10,9 @@ RUN pip install --no-cache-dir -r requirements-demo.txt
 COPY app ./app
 COPY docker-entrypoint-demo.sh /entrypoint.sh
 RUN chmod 755 /entrypoint.sh
-ENV BRA_PROFILE=demo \
+ARG APP_VERSION=0.2.0
+ENV APP_VERSION=${APP_VERSION} \
+    BRA_PROFILE=demo \
     DEPLOYMENT=demo \
     DATABASE_URL=sqlite+aiosqlite:////data/bra.db \
     LLM_TIMEOUT=30 \

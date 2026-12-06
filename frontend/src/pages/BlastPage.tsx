@@ -11,8 +11,9 @@ const POLL_MS = 5_000;
 
 export function BlastPage() {
   const features = useFeatureFlags();
+  const allowlisted = features.blastScope === "allowlist";
   const [sequence, setSequence] = useState("");
-  const [database, setDatabase] = useState("nt");
+  const [database, setDatabase] = useState(allowlisted ? "synthetic-blast" : "nt");
   const [evalue, setEvalue] = useState("0.001");
   const [runId, setRunId] = useState<string | null>(null);
 
@@ -23,9 +24,10 @@ export function BlastPage() {
   });
   const hasDatabase = dbStatusQuery.data?.available;
 
+  const queryText = allowlisted ? (dbStatusQuery.data?.query || "") : sequence.trim();
   const startMutation = useMutation({
     mutationFn: async () => {
-      const res = await blast.search(sequence.trim(), database, {
+      const res = await blast.search(queryText, database, {
         evalue: parseFloat(evalue) || 0.001,
       });
       return res.run_id;
@@ -45,10 +47,10 @@ export function BlastPage() {
   });
 
   const handleStart = useCallback(() => {
-    if (!sequence.trim()) return;
+    if (!queryText) return;
     if (!hasDatabase) return;
     startMutation.mutate();
-  }, [sequence, startMutation, hasDatabase]);
+  }, [queryText, startMutation, hasDatabase]);
 
   const hits = resultsQuery.data?.results?.hits ?? [];
   const isLoading = startMutation.isPending || (!!runId && resultsQuery.isLoading);
@@ -71,7 +73,9 @@ export function BlastPage() {
                 : "border-amber-200 bg-amber-50 text-amber-900"
             }`}
           >
-            {hasDatabase ? (
+            {hasDatabase && allowlisted ? (
+              "Synthetische Allowlist. Eine kurze Sequenz gegen eine kurze Datenbank. nt und nr bleiben auf der lokalen Installation."
+            ) : hasDatabase ? (
               "✓ BLAST verfügbar — Datenbank bereit"
             ) : (
               <>
@@ -104,8 +108,11 @@ export function BlastPage() {
             Sequence
           </label>
           <textarea
-            value={sequence}
-            onChange={(e) => setSequence(e.target.value)}
+            value={allowlisted ? (dbStatusQuery.data?.query || sequence) : sequence}
+            onChange={(e) => {
+              if (!allowlisted) setSequence(e.target.value);
+            }}
+            readOnly={allowlisted}
             placeholder="ATCG..."
             rows={10}
             className="w-full rounded-lg border border-slate-300 p-3 font-mono text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -120,9 +127,15 @@ export function BlastPage() {
             onChange={(e) => setDatabase(e.target.value)}
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
           >
-            <option value="nt">nt</option>
-            <option value="nr">nr</option>
-            <option value="custom">Custom</option>
+            {allowlisted ? (
+              <option value="synthetic-blast">synthetic-blast</option>
+            ) : (
+              <>
+                <option value="nt">nt</option>
+                <option value="nr">nr</option>
+                <option value="custom">Custom</option>
+              </>
+            )}
           </select>
         </div>
         <div>
@@ -141,7 +154,8 @@ export function BlastPage() {
         <Button
           onClick={handleStart}
           disabled={
-            !sequence.trim() ||
+            (!allowlisted && !sequence.trim()) ||
+            (allowlisted && !dbStatusQuery.data?.query) ||
             isLoading ||
             !hasDatabase
           }
