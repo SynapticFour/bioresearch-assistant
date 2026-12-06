@@ -40,4 +40,4 @@ phenopackets>=2.0.0,<3.0
 anthropic>=0.39.0,<1.0
 
 # Bioinformatik (BLAST XML parsing)
-biopython>=1.81,<2.0
+biopython>=1.88,<2.0
