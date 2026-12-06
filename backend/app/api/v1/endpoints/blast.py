@@ -21,7 +21,6 @@ from app.schemas.blast import (
     PaperRef,
 )
 from app.services.allowlist_blast import (
-    SEEDED_QUERY,
     allowlisted_results,
     normalized_sequence,
     submit_allowlisted_blast,
@@ -48,10 +47,12 @@ async def blast_db_status(
     if is_demo_profile() and settings.execution_gate_url:
         return {
             "available": True,
-            "database": "synthetic-blast",
-            "scope": "allowlist",
-            "query": SEEDED_QUERY,
-            "reason": "Seeded synthetic sequences. Not nt or nr.",
+            "database": "drs",
+            "scope": "passport",
+            "default_subject": "synthetic-blast-subject",
+            "reason": (
+                "blastn against a DRS FASTA the passport can read. nt and nr are not mounted."
+            ),
         }
     if not shutil.which("blastn"):
         return {
@@ -111,17 +112,29 @@ async def blast_search(
                     "The host allowlist is not configured for this process."
                 ),
             )
-        if normalized_sequence(body.query) != SEEDED_QUERY:
+        sequence = normalized_sequence(body.query)
+        if (
+            not sequence
+            or any(base not in "ACGTN" for base in sequence)
+            or not (8 <= len(sequence) <= 8192)
+        ):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
-                    "This demo runs one seeded synthetic query against a synthetic "
-                    f"subject. The sequence is {SEEDED_QUERY}. nt and nr stay on a "
-                    "customer install."
+                    "This demo runs blastn against a DRS FASTA the passport can read. "
+                    "The query is 8 to 8192 letters of A, C, G, T, N. nt and nr are "
+                    "not mounted."
                 ),
             )
+        subject = (body.subject_drs or "").strip() or None
+        allowed_id = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")
+        if subject and any(ch not in allowed_id for ch in subject):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="subject_drs must be a DRS object id",
+            )
         try:
-            run_id = await submit_allowlisted_blast()
+            run_id = await submit_allowlisted_blast(sequence, subject)
         except RuntimeError as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

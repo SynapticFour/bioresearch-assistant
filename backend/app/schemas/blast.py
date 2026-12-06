@@ -121,6 +121,11 @@ class BLASTSearchRequest(BaseModel):
     max_hits: int | None = Field(default=None, ge=1, le=500)
     sequence_type: str | None = Field(default="auto")
     db_path: str | None = Field(default=None)
+    subject_drs: str | None = Field(
+        default=None,
+        max_length=128,
+        description="DRS object id of the FASTA subject. Empty uses the demo subject.",
+    )
 
 
 class BLASTSearchResponse(BaseModel):

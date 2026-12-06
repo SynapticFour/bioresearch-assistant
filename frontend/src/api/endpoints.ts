@@ -390,6 +390,7 @@ export interface BlastSearchParams {
   max_hits?: number;
   sequence_type?: string;
   db_path?: string;
+  subject_drs?: string;
 }
 
 export const blast = {
@@ -399,6 +400,7 @@ export const blast = {
     database?: string;
     query?: string;
     scope?: string;
+    default_subject?: string;
     info?: string;
     databases?: string[];
     setup?: string;
@@ -409,6 +411,7 @@ export const blast = {
       database?: string;
       query?: string;
       scope?: string;
+      default_subject?: string;
       info?: string;
       databases?: string[];
       setup?: string;
