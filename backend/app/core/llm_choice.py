@@ -9,6 +9,7 @@ from __future__ import annotations
 from contextvars import ContextVar, Token
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.core.config import Settings
 from app.core.llm_budget import rpd_limit_for_model, used_today
@@ -42,6 +43,32 @@ class LlmChoice:
     @property
     def option_id(self) -> str:
         return f"{self.backend}:{self.model}"
+
+
+def question_text_leaves_this_host(settings: Settings, backend: str) -> bool:
+    """True when the question text is sent to a host outside this machine.
+
+    A local Ollama or a loopback OpenAI-compatible server stays here.
+    Anthropic and a dotted API host such as Groq do not.
+    """
+    if backend == "anthropic":
+        return True
+    if backend != "openai_compatible":
+        return False
+    base = (getattr(settings, "openai_api_base", None) or "").strip()
+    host = (urlsplit(base).hostname or "").lower()
+    if host in {"localhost", "127.0.0.1", "::1"}:
+        return False
+    return "." in host
+
+
+def sovereignty_for(backend: str, settings: Settings) -> str:
+    """full stays on this machine. partial means the question text leaves it."""
+    if backend == "ollama":
+        return "full"
+    if question_text_leaves_this_host(settings, backend):
+        return "partial"
+    return "full"
 
 
 def anthropic_key_usable(settings: Settings | None = None) -> bool:
@@ -108,7 +135,7 @@ def llm_catalog(settings: Settings | None = None) -> dict[str, Any]:
         backend=default_backend,
         model=default_model,
         label=f"{backend_titles.get(default_backend, default_backend)} ({default_model})",
-        sovereignty="partial" if default_backend == "anthropic" else "full",
+        sovereignty=sovereignty_for(default_backend, settings),
         available=_available(default_backend, default_model),
     )
     add(
@@ -116,7 +143,7 @@ def llm_catalog(settings: Settings | None = None) -> dict[str, Any]:
         model=settings.ollama_model,
         label=f"Ollama ({settings.ollama_model})",
         sovereignty="full",
-        available=True,
+        available=default_backend == "ollama",
     )
     if anthropic_key_usable(settings):
         for model_id, label in CLAUDE_REASONING_MODELS:
@@ -132,7 +159,7 @@ def llm_catalog(settings: Settings | None = None) -> dict[str, Any]:
             backend="openai_compatible",
             model=settings.openai_model or "openai-compatible",
             label=f"OpenAI-compatible ({settings.openai_model or 'configured'})",
-            sovereignty="full",
+            sovereignty=sovereignty_for("openai_compatible", settings),
             available=True,
         )
 

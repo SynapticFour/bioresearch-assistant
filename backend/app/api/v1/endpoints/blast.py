@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import get_current_user
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.limiter import limiter
 from app.core.profile import is_demo_profile
@@ -18,6 +19,12 @@ from app.schemas.blast import (
     BLASTSearchRequest,
     BLASTSearchResponse,
     PaperRef,
+)
+from app.services.allowlist_blast import (
+    SEEDED_QUERY,
+    allowlisted_results,
+    normalized_sequence,
+    submit_allowlisted_blast,
 )
 from app.services.blast_service import (
     find_papers_for_hits,
@@ -37,6 +44,15 @@ async def blast_db_status(
     current_user: dict = Depends(get_current_user),
 ) -> dict:
     """Check if BLAST database is available."""
+    settings = get_settings()
+    if is_demo_profile() and settings.execution_gate_url:
+        return {
+            "available": True,
+            "database": "synthetic-blast",
+            "scope": "allowlist",
+            "query": SEEDED_QUERY,
+            "reason": "Seeded synthetic sequences. Not nt or nr.",
+        }
     if not shutil.which("blastn"):
         return {
             "available": False,
@@ -86,14 +102,32 @@ async def blast_search(
 ) -> BLASTSearchResponse:
     """Start BLAST search (WES + Nextflow). Returns run_id; poll GET /blast/results/{run_id}."""
     if is_demo_profile():
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=(
-                "This demo image has no local BLAST, Nextflow, or JRE. "
-                "Workflow runs are Ferrum WES at /ga4gh/wes/v1. "
-                "The demo executes only workflows on the host allowlist."
-            ),
-        )
+        settings = get_settings()
+        if not settings.execution_gate_url:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    "This demo image has no local BLAST, Nextflow, or JRE. "
+                    "The host allowlist is not configured for this process."
+                ),
+            )
+        if normalized_sequence(body.query) != SEEDED_QUERY:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "This demo runs one seeded synthetic query against a synthetic "
+                    f"subject. The sequence is {SEEDED_QUERY}. nt and nr stay on a "
+                    "customer install."
+                ),
+            )
+        try:
+            run_id = await submit_allowlisted_blast()
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(exc),
+            ) from exc
+        return BLASTSearchResponse(run_id=run_id)
     params = BLASTParams(
         database=body.database,
         evalue=body.evalue if body.evalue is not None else 0.001,
@@ -132,11 +166,19 @@ async def blast_results(
 ) -> BLASTResultsResponse:
     """Get BLAST results for run_id (from results.xml). Optionally include related papers."""
     try:
-        results = await get_blast_results(db, run_id, current_user=current_user)
+        if is_demo_profile() and get_settings().execution_gate_url and run_id.startswith("run-"):
+            results = await allowlisted_results(run_id)
+        else:
+            results = await get_blast_results(db, run_id, current_user=current_user)
     except ValueError as e:
         if "not found" in str(e).lower():
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(e),
+        ) from e
     except FileNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 

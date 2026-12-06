@@ -15,6 +15,7 @@ import {
   Share2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useFeatureFlags } from "@/hooks/useFeatureFlags";
 import { useHealth } from "@/hooks/useHealth";
 import { useTranslation } from "@/hooks/useTranslation";
 import { Badge } from "@/components/ui/badge";
@@ -66,7 +67,11 @@ function SynapticFourLogo({ className }: { className?: string }) {
 
 export function Sidebar({ collapsed }: SidebarProps) {
   const { data: healthData, isSuccess } = useHealth();
+  const features = useFeatureFlags();
   const { t } = useTranslation();
+  const items = navItems.filter(
+    (item) => item.to !== "/phenopackets" || features.phenopackets
+  );
   const isHealthy = isSuccess && healthData != null;
 
   return (
@@ -94,7 +99,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
 
       {/* Nav */}
       <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto scrollbar-thin p-2">
-        {navItems.map(({ to, labelKey, icon: Icon }) => (
+        {items.map(({ to, labelKey, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}

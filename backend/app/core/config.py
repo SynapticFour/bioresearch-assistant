@@ -78,6 +78,31 @@ class Settings(BaseSettings):
         description="Optional bearer for Ferrum DRS/WES (Passport or operator token)",
         validation_alias="FERRUM_BEARER_TOKEN",
     )
+    ferrum_broker_url: str | None = Field(
+        default=None,
+        description="Broker login URL used to obtain a demo passport when no bearer is set",
+        validation_alias="FERRUM_BROKER_URL",
+    )
+    ferrum_broker_return_url: str | None = Field(
+        default=None,
+        description="return_url for the broker login redirect",
+        validation_alias="FERRUM_BROKER_RETURN_URL",
+    )
+    ferrum_demo_user: str | None = Field(
+        default=None,
+        description="Published demo persona used only when the broker URL is set",
+        validation_alias="FERRUM_DEMO_USER",
+    )
+    ferrum_demo_password: str | None = Field(
+        default=None,
+        description="Password for the published demo persona. Never log this value",
+        validation_alias="FERRUM_DEMO_PASSWORD",
+    )
+    execution_gate_url: str | None = Field(
+        default=None,
+        description="Allowlisted execution gate. Demo BLAST submits this WES, not a local binary",
+        validation_alias="EXECUTION_GATE_URL",
+    )
     service_registry_url: str | None = Field(
         default=None,
         description="GA4GH service registry base URL. Unset keeps the static Ferrum URLs",
@@ -485,6 +510,11 @@ class Settings(BaseSettings):
         "ferrum_drs_url",
         "ferrum_wes_url",
         "ferrum_bearer_token",
+        "ferrum_broker_url",
+        "ferrum_broker_return_url",
+        "ferrum_demo_user",
+        "ferrum_demo_password",
+        "execution_gate_url",
         "service_registry_url",
         "service_registry_service_id",
         "service_registry_organization",

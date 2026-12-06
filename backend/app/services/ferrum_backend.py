@@ -8,6 +8,7 @@ source of truth when the proxy is on.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import socket
 
@@ -16,6 +17,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 
 from app.core.config import Settings, get_settings
+from app.services.ferrum_passport import PassportError, ferrum_bearer
 from app.services.service_registry import RegistryLookupError, lookup_service_url
 
 logger = logging.getLogger(__name__)
@@ -51,11 +53,33 @@ def build_upstream_url(base: str, prefix: str, path: str, query: str) -> str:
     return target
 
 
+async def _resolved_bearer() -> tuple[str | None, Response | None]:
+    try:
+        return await asyncio.to_thread(ferrum_bearer), None
+    except PassportError as exc:
+        logger.warning("Ferrum passport login failed: %s", exc)
+        return None, JSONResponse(
+            status_code=502,
+            content={"detail": "Ferrum passport login failed"},
+        )
+
+
 async def maybe_proxy_ferrum(request: Request) -> Response | None:
     """Proxy DRS/WES to Ferrum when a URL is configured or resolved; else ``None``."""
     settings = get_settings()
     path = request.url.path
-    if path.startswith(_DRS_PREFIX) and (settings.service_registry_url or settings.ferrum_drs_url):
+    wants_drs = path.startswith(_DRS_PREFIX) and (
+        settings.service_registry_url or settings.ferrum_drs_url
+    )
+    wants_wes = path.startswith(_WES_PREFIX) and (
+        settings.service_registry_url or settings.ferrum_wes_url
+    )
+    if not wants_drs and not wants_wes:
+        return None
+    bearer, failure = await _resolved_bearer()
+    if failure is not None:
+        return failure
+    if wants_drs:
         base, from_registry = await _resolve_base(
             settings,
             artifact="drsservice",
@@ -70,10 +94,10 @@ async def maybe_proxy_ferrum(request: Request) -> Response | None:
             request,
             base_url=base,
             prefix=_DRS_PREFIX,
-            bearer_token=settings.ferrum_bearer_token,
+            bearer_token=bearer,
             follow_redirects=not from_registry,
         )
-    if path.startswith(_WES_PREFIX) and (settings.service_registry_url or settings.ferrum_wes_url):
+    if wants_wes:
         base, from_registry = await _resolve_base(
             settings,
             artifact="wes",
@@ -88,7 +112,7 @@ async def maybe_proxy_ferrum(request: Request) -> Response | None:
             request,
             base_url=base,
             prefix=_WES_PREFIX,
-            bearer_token=settings.ferrum_bearer_token,
+            bearer_token=bearer,
             follow_redirects=not from_registry,
         )
     return None

@@ -396,6 +396,8 @@ export const blast = {
     available: boolean;
     reason?: string;
     database?: string;
+    query?: string;
+    scope?: string;
     info?: string;
     databases?: string[];
     setup?: string;
@@ -404,6 +406,8 @@ export const blast = {
       available: boolean;
       reason?: string;
       database?: string;
+      query?: string;
+      scope?: string;
       info?: string;
       databases?: string[];
       setup?: string;

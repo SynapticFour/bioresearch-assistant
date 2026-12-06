@@ -59,6 +59,8 @@ jobs:
           context: ./backend
           file: ./backend/Dockerfile
           push: true
+          build-args: |
+            APP_VERSION=${{ env.BRA_RELEASE_VERSION }}
           tags: |
             ghcr.io/synapticfour/bioresearch-assistant-backend:${{ env.BRA_RELEASE_VERSION }}
             ghcr.io/synapticfour/bioresearch-assistant-backend:${{ github.sha }}
@@ -73,6 +75,8 @@ jobs:
           context: ./backend
           file: ./backend/Dockerfile.demo
           push: true
+          build-args: |
+            APP_VERSION=${{ env.BRA_RELEASE_VERSION }}
           tags: |
             ghcr.io/synapticfour/bioresearch-assistant-demo:${{ env.BRA_RELEASE_VERSION }}
             ghcr.io/synapticfour/bioresearch-assistant-demo:${{ github.sha }}
@@ -104,6 +108,7 @@ jobs:
           build-args: |
             VITE_API_URL=/bra
             VITE_BASE=/bra/
+            VITE_APP_VERSION=${{ env.BRA_RELEASE_VERSION }}
           tags: |
             ghcr.io/synapticfour/bioresearch-assistant-frontend:${{ env.BRA_RELEASE_VERSION }}-demo
             ghcr.io/synapticfour/bioresearch-assistant-frontend:${{ github.sha }}-demo

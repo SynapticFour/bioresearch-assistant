@@ -1,4 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");
 @import "./styles/synapticfour-brand-tokens.css";
 
 @tailwind base;
@@ -18,8 +17,8 @@
     --color-surface: #ffffff;
     --color-text: var(--sf-color-navy-text);
     --color-muted: #64748b;
-    --font-sans: "IBM Plex Sans", system-ui, sans-serif;
-    --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+    --font-sans: system-ui, "Segoe UI", sans-serif;
+    --font-mono: ui-monospace, "SFMono-Regular", monospace;
   }
 }
 

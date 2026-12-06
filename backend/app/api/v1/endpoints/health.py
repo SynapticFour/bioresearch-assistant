@@ -5,7 +5,6 @@ import os
 import shutil
 import time
 from typing import Any
-from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends
@@ -21,7 +20,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/health", tags=["health"])
 
 _FEATURES_TTL_SECONDS = 60.0
-_features_cache: tuple[float, dict[str, bool]] | None = None
+_features_cache: tuple[float, dict[str, Any]] | None = None
 
 
 def reset_features_cache() -> None:
@@ -30,7 +29,7 @@ def reset_features_cache() -> None:
     _features_cache = None
 
 
-async def check_features() -> dict[str, bool]:
+async def check_features() -> dict[str, Any]:
     """Prüfe welche Features wirklich verfügbar sind.
 
     Gibt ehrliche Feature Flags zurück (keine Frontend-Env-Variablen).
@@ -50,8 +49,8 @@ async def check_features() -> dict[str, bool]:
     return dict(features)
 
 
-async def _compute_features() -> dict[str, bool]:
-    features: dict[str, bool] = {
+async def _compute_features() -> dict[str, Any]:
+    features: dict[str, Any] = {
         "embeddings": False,
         "semantic_search": False,
         "llm_summaries": False,
@@ -116,8 +115,17 @@ async def _compute_features() -> dict[str, bool]:
     except ImportError:
         pass
 
-    features["blast"] = shutil.which("blastn") is not None
+    from app.core.profile import is_demo_profile
+
+    features["blast"] = shutil.which("blastn") is not None or bool(settings.execution_gate_url)
+    if settings.execution_gate_url and is_demo_profile():
+        features["blast_scope"] = "allowlist"
+    elif features["blast"]:
+        features["blast_scope"] = "local"
+    else:
+        features["blast_scope"] = "off"
     features["nextflow"] = shutil.which("nextflow") is not None
+    features["phenopackets"] = not is_demo_profile()
     features["locus_rag"] = bool(getattr(settings, "locus_enabled", False))
 
     from app.core.llm_choice import anthropic_key_usable
@@ -125,23 +133,6 @@ async def _compute_features() -> dict[str, bool]:
     if not features["llm_summaries"] and anthropic_key_usable(settings):
         features["llm_summaries"] = True
     return features
-
-
-def _question_text_leaves_this_host(settings: object, backend: str) -> bool:
-    """True when the question text is sent to a host outside this machine.
-
-    A local Ollama or a single-label on-prem inference name stays here.
-    Anthropic and a dotted API host such as Groq do not.
-    """
-    if backend == "anthropic":
-        return True
-    if backend != "openai_compatible":
-        return False
-    base = (getattr(settings, "openai_api_base", None) or "").strip()
-    host = (urlsplit(base).hostname or "").lower()
-    if host in {"localhost", "127.0.0.1", "::1"}:
-        return False
-    return "." in host
 
 
 @router.get("", response_model=dict[str, Any])
@@ -153,10 +144,10 @@ async def health_check() -> dict[str, Any]:
     """
     settings = get_settings()
     features = await check_features()
-    from app.core.llm_choice import llm_catalog, resolve_backend
+    from app.core.llm_choice import llm_catalog, question_text_leaves_this_host, resolve_backend
 
     backend = resolve_backend(settings)
-    data_sovereignty = "partial" if _question_text_leaves_this_host(settings, backend) else "full"
+    data_sovereignty = "partial" if question_text_leaves_this_host(settings, backend) else "full"
     return {
         "status": "healthy",
         "version": settings.version,

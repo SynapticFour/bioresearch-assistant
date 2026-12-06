@@ -17,6 +17,7 @@ import {
   drs,
 } from "@/api/endpoints";
 import { buttonVariants } from "@/components/ui/button";
+import { useFeatureFlags } from "@/hooks/useFeatureFlags";
 import { cn } from "@/lib/utils";
 import type { AuditLogEntry } from "@/types";
 import type { WesRunSummary } from "@/api/endpoints";
@@ -245,10 +246,10 @@ function GA4GHStatusCard({
 }: {
   drsOk: boolean | null;
   wesOk: boolean | null;
-  phenopacketsOk: boolean | null;
+  phenopacketsOk: boolean | "omitted" | null;
   loading?: boolean;
 }) {
-  const row = (label: string, ok: boolean | null) => (
+  const row = (label: string, ok: boolean | "omitted" | null) => (
     <div className="flex items-center justify-between py-1.5">
       <span className="text-sm text-slate-700">{label}</span>
       {loading ? (
@@ -261,6 +262,8 @@ function GA4GHStatusCard({
         <span className="text-red-600" aria-label={`${label} nicht erreichbar`}>
           ❌
         </span>
+      ) : ok === "omitted" ? (
+        <span className="text-sm text-slate-500">nicht in dieser Fassung</span>
       ) : (
         <span className="text-slate-400">—</span>
       )}
@@ -403,6 +406,7 @@ function PipelineHistoryCard({
 }
 
 export function DashboardPage() {
+  const features = useFeatureFlags();
   const { data: healthData, isLoading: healthLoading } = useQuery({
     queryKey: ["health"],
     queryFn: () => health.check(),
@@ -444,6 +448,7 @@ export function DashboardPage() {
     retry: false,
   });
 
+  const phenopacketsInBuild = features.phenopackets;
   const {
     isSuccess: phenopacketsSuccess,
     isError: phenopacketsError,
@@ -452,10 +457,15 @@ export function DashboardPage() {
     queryKey: ["phenopackets-list"],
     queryFn: () => phenopackets.list(),
     retry: false,
+    enabled: phenopacketsInBuild,
   });
   const phenopacketsOkFromApi =
     !phenopacketsLoading && phenopacketsSuccess && !phenopacketsError;
-  const phenopacketsOk = phenopacketsLoading ? null : phenopacketsOkFromApi;
+  const phenopacketsOk = !phenopacketsInBuild
+    ? "omitted"
+    : phenopacketsLoading
+      ? null
+      : phenopacketsOkFromApi;
 
   const healthStatus = (healthData as { status?: string })?.status;
   const systemStatus: "ok" | "degraded" | "error" | null =
