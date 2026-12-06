@@ -4,6 +4,7 @@
  */
 
 import { apiClient } from "./client";
+import { drsObjectList } from "./drsObjects";
 import type {
   Paper,
   PseudonymizeResult,
@@ -449,16 +450,10 @@ export interface DrsObjectSummary {
   mime_type?: string;
 }
 
-export interface DrsObjectListResponse {
-  objects: DrsObjectSummary[];
-}
-
 export const drs = {
   async listObjects(): Promise<DrsObjectSummary[]> {
-    const { data } = await apiClient.get<DrsObjectListResponse>(
-      `${DRS_PREFIX}/objects`
-    );
-    return data.objects ?? [];
+    const { data } = await apiClient.get<unknown>(`${DRS_PREFIX}/objects`);
+    return drsObjectList<DrsObjectSummary>(data);
   },
   async getObject(objectId: string): Promise<DRSObject> {
     const { data } = await apiClient.get<DRSObject>(
