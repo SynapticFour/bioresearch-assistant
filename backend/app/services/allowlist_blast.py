@@ -1,7 +1,8 @@
-"""Demo BLAST: one seeded query, submitted to the allowlisted execution gate.
+"""Demo BLAST: a real blastn run on the allowlisted execution gate.
 
-The gate runs a pinned BLAST image against a synthetic subject. NCBI nt and nr
-are not on this host. The customer install keeps those databases locally.
+The gate runs the pinned BLAST image. The query is the submitted DNA. The
+subject is a DRS FASTA the caller's passport can read. NCBI nt and nr are not
+on this host.
 """
 
 from __future__ import annotations
@@ -97,7 +98,7 @@ def _int(node: ET.Element, tag: str) -> int | None:
         return None
 
 
-async def submit_allowlisted_blast() -> str:
+async def submit_allowlisted_blast(query: str, subject: str | None = None) -> str:
     settings = get_settings()
     gate = (settings.execution_gate_url or "").rstrip("/")
     if not gate:
@@ -105,6 +106,9 @@ async def submit_allowlisted_blast() -> str:
     bearer = ferrum_bearer()
     if not bearer:
         raise RuntimeError("no passport for the execution gate")
+    params: dict[str, str] = {"query": normalized_sequence(query)}
+    if subject:
+        params["subject"] = subject
     async with httpx.AsyncClient(timeout=httpx.Timeout(30.0)) as client:
         response = await client.post(
             f"{gate}/ga4gh/wes/v1/runs",
@@ -112,6 +116,7 @@ async def submit_allowlisted_blast() -> str:
                 "workflow_type": "s4-allowlist",
                 "workflow_type_version": "1",
                 "workflow_url": WORKFLOW_URL,
+                "workflow_params": params,
             },
             headers={"Authorization": f"Bearer {bearer}", "Accept": "application/json"},
         )

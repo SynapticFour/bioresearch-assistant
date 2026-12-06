@@ -13,7 +13,8 @@ export function BlastPage() {
   const features = useFeatureFlags();
   const allowlisted = features.blastScope === "allowlist";
   const [sequence, setSequence] = useState("");
-  const [database, setDatabase] = useState(allowlisted ? "synthetic-blast" : "nt");
+  const [database, setDatabase] = useState(allowlisted ? "drs" : "nt");
+  const [subject, setSubject] = useState("synthetic-blast-subject");
   const [evalue, setEvalue] = useState("0.001");
   const [runId, setRunId] = useState<string | null>(null);
 
@@ -24,11 +25,12 @@ export function BlastPage() {
   });
   const hasDatabase = dbStatusQuery.data?.available;
 
-  const queryText = allowlisted ? (dbStatusQuery.data?.query || "") : sequence.trim();
+  const queryText = sequence.trim();
   const startMutation = useMutation({
     mutationFn: async () => {
       const res = await blast.search(queryText, database, {
         evalue: parseFloat(evalue) || 0.001,
+        subject_drs: allowlisted ? subject.trim() : undefined,
       });
       return res.run_id;
     },
@@ -74,7 +76,7 @@ export function BlastPage() {
             }`}
           >
             {hasDatabase && allowlisted ? (
-              "Synthetische Allowlist. Eine kurze Sequenz gegen eine kurze Datenbank. nt und nr bleiben auf der lokalen Installation."
+              "blastn gegen eine DRS-FASTA, die der Passport lesen darf. nt und nr sind nicht eingehängt. Der Befehl bleibt fest."
             ) : hasDatabase ? (
               "✓ BLAST verfügbar — Datenbank bereit"
             ) : (
@@ -108,11 +110,8 @@ export function BlastPage() {
             Sequence
           </label>
           <textarea
-            value={allowlisted ? (dbStatusQuery.data?.query || sequence) : sequence}
-            onChange={(e) => {
-              if (!allowlisted) setSequence(e.target.value);
-            }}
-            readOnly={allowlisted}
+            value={sequence}
+            onChange={(e) => setSequence(e.target.value)}
             placeholder="ATCG..."
             rows={10}
             className="w-full rounded-lg border border-slate-300 p-3 font-mono text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -128,7 +127,7 @@ export function BlastPage() {
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
           >
             {allowlisted ? (
-              <option value="synthetic-blast">synthetic-blast</option>
+              <option value="drs">DRS-FASTA</option>
             ) : (
               <>
                 <option value="nt">nt</option>
@@ -138,6 +137,20 @@ export function BlastPage() {
             )}
           </select>
         </div>
+        {allowlisted && (
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">
+              Subject (DRS-Objekt)
+            </label>
+            <input
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              placeholder={dbStatusQuery.data?.default_subject || "synthetic-blast-subject"}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+            />
+          </div>
+        )}
+        {!allowlisted && (
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">
             E-Value
@@ -151,11 +164,12 @@ export function BlastPage() {
             className="w-full rounded-lg border border-slate-300 px-3 py-2"
           />
         </div>
+        )}
         <Button
           onClick={handleStart}
           disabled={
-            (!allowlisted && !sequence.trim()) ||
-            (allowlisted && !dbStatusQuery.data?.query) ||
+            !sequence.trim() ||
+            (allowlisted && !subject.trim()) ||
             isLoading ||
             !hasDatabase
           }
