@@ -50,7 +50,7 @@ sentence-transformers>=2.2.0,<3.0
 # Security floor (pip-audit on the hashed lock)
 requests>=2.32.4
 urllib3>=2.5.0,<3
-idna>=3.7
+idna>=3.20
 certifi>=2024.7.4
 setuptools>=78.1.1
 # Linux CI/Docker: CPU torch (no CUDA toolkit). Other platforms: default PyPI wheel.
