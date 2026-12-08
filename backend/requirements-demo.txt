@@ -1,5 +1,6 @@
 # Slim demo image. No torch, sentence-transformers, spaCy, Presidio, BLAST,
-# Nextflow, or JRE. The full product stays on requirements.txt / requirements.lock.
+# Nextflow, or JRE. The Phenopackets schema package stays in. The full product
+# stays on requirements.txt / requirements.lock.
 fastapi>=0.109.0,<1.0
 python-multipart>=0.0.6,<1.0
 uvicorn[standard]>=0.27.0,<1.0
@@ -14,3 +15,4 @@ PyJWT[crypto]>=2.14.0,<3.0
 authlib>=1.2.0,<2.0
 cryptography>=50.0.0
 alembic>=1.19.1,<2.0
+phenopackets>=2.0.0,<3.0

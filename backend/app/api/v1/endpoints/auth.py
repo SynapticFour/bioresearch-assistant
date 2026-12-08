@@ -20,6 +20,7 @@ from app.core.config import get_settings
 from app.core.isolation import extract_team_id, get_scope_filter
 from app.core.limiter import limiter
 from app.services.auth_service import AuthService
+from app.services.broker_login import broker_authorize_url, exchange_broker_code
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,7 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 _ID_TOKEN_COOKIE = "bra_id_token"
 _OAUTH_STATE_COOKIE = "bra_oauth_state"
 _OAUTH_VERIFIER_COOKIE = "bra_oauth_verifier"
+_OAUTH_NONCE_COOKIE = "bra_oauth_nonce"
 _OAUTH_STATE_MAX_AGE = 600
 
 
@@ -73,16 +75,57 @@ def _pkce_pair() -> tuple[str, str]:
     return verifier, challenge
 
 
+def _login_hint_ok(value: str) -> str:
+    hint = (value or "").strip()
+    if not hint or len(hint) > 64:
+        return ""
+    allowed = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._@-")
+    if any(char not in allowed for char in hint):
+        return ""
+    return hint
+
+
 @router.get("/login")
 @limiter.limit("10/minute")
 async def login(
     request: Request,
     provider: str = "oidc",
+    login_hint: str = "",
     auth_service: AuthService = Depends(get_auth_service),
 ) -> RedirectResponse:
-    """Login with OIDC providers. provider: oidc | google | microsoft."""
+    """Login with the broker, or with an OIDC provider when no broker is set."""
     _ = auth_service
     settings = get_settings()
+    if (settings.ferrum_broker_url or "").strip():
+        redirect_uri = (settings.oidc_redirect_uri or "").strip()
+        if not redirect_uri:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="OIDC_REDIRECT_URI is not set",
+            )
+        state = _sign_oauth_state("broker")
+        verifier, challenge = _pkce_pair()
+        nonce = secrets.token_urlsafe(16)
+        url = broker_authorize_url(
+            broker_public=settings.ferrum_broker_url,
+            return_url=redirect_uri,
+            state=state,
+            nonce=nonce,
+            challenge=challenge,
+            login_hint=_login_hint_ok(login_hint),
+        )
+        redirect = RedirectResponse(url=url)
+        cookie_kw = {
+            "max_age": _OAUTH_STATE_MAX_AGE,
+            "httponly": True,
+            "samesite": "lax",
+            "secure": redirect_uri.startswith("https://"),
+            "path": "/",
+        }
+        redirect.set_cookie(key=_OAUTH_STATE_COOKIE, value=state, **cookie_kw)
+        redirect.set_cookie(key=_OAUTH_VERIFIER_COOKIE, value=verifier, **cookie_kw)
+        redirect.set_cookie(key=_OAUTH_NONCE_COOKIE, value=nonce, **cookie_kw)
+        return redirect
     if not settings.auth_enabled:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -155,7 +198,9 @@ async def callback(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="OAuth state mismatch",
         )
-    _verify_oauth_state(state)
+    provider = _verify_oauth_state(state)
+    if provider == "broker":
+        return await _broker_callback(request, code)
     code_verifier = request.cookies.get(_OAUTH_VERIFIER_COOKIE) or ""
     if not code_verifier:
         raise HTTPException(
@@ -203,6 +248,66 @@ async def callback(
         redirect.set_cookie(key=_ID_TOKEN_COOKIE, value=str(id_token), **cookie_kw)
     redirect.delete_cookie(_OAUTH_STATE_COOKIE, path="/")
     redirect.delete_cookie(_OAUTH_VERIFIER_COOKIE, path="/")
+    redirect.delete_cookie(_OAUTH_NONCE_COOKIE, path="/")
+    return redirect
+
+
+async def _broker_callback(request: Request, code: str) -> RedirectResponse:
+    """Exchange the broker code and store the caller's passport."""
+    settings = get_settings()
+    redirect_uri = (settings.oidc_redirect_uri or "").strip()
+    verifier = request.cookies.get(_OAUTH_VERIFIER_COOKIE) or ""
+    nonce = request.cookies.get(_OAUTH_NONCE_COOKIE) or ""
+    if not redirect_uri or not verifier or not nonce:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Missing broker login cookies",
+        )
+    internal = (settings.broker_internal_url or settings.ferrum_broker_url or "").rstrip("/")
+    try:
+        tokens = await exchange_broker_code(
+            token_url=f"{internal}/oauth/token",
+            code=code,
+            redirect_uri=redirect_uri,
+            verifier=verifier,
+        )
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("broker code exchange failed: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Broker token exchange failed",
+        ) from exc
+    if tokens.get("nonce") != nonce:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Broker token nonce mismatch",
+        )
+    access_token = tokens.get("access_token")
+    if not isinstance(access_token, str) or access_token.count(".") < 2:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Broker returned no passport",
+        )
+    try:
+        expires_in = int(tokens.get("expires_in") or 900)
+    except (TypeError, ValueError):
+        expires_in = 900
+    frontend = (settings.frontend_base_url or "http://localhost:5173").rstrip("/")
+    redirect = RedirectResponse(url=f"{frontend}/auth/callback", status_code=status.HTTP_302_FOUND)
+    cookie_kw = {
+        "max_age": max(60, min(expires_in, 86400)),
+        "httponly": True,
+        "samesite": "lax",
+        "secure": redirect_uri.startswith("https://"),
+        "path": "/",
+    }
+    redirect.set_cookie(key=settings.session_cookie_name, value=access_token, **cookie_kw)
+    id_token = tokens.get("id_token")
+    if isinstance(id_token, str) and id_token:
+        redirect.set_cookie(key=_ID_TOKEN_COOKIE, value=id_token, **cookie_kw)
+    redirect.delete_cookie(_OAUTH_STATE_COOKIE, path="/")
+    redirect.delete_cookie(_OAUTH_VERIFIER_COOKIE, path="/")
+    redirect.delete_cookie(_OAUTH_NONCE_COOKIE, path="/")
     return redirect
 
 
@@ -241,6 +346,7 @@ async def logout(request: Request) -> JSONResponse:
     response.delete_cookie(_ID_TOKEN_COOKIE, path="/")
     response.delete_cookie(_OAUTH_STATE_COOKIE, path="/")
     response.delete_cookie(_OAUTH_VERIFIER_COOKIE, path="/")
+    response.delete_cookie(_OAUTH_NONCE_COOKIE, path="/")
     return response
 
 
@@ -264,6 +370,7 @@ async def auth_status() -> dict:
     settings = get_settings()
     return {
         "auth_enabled": settings.auth_enabled,
+        "broker_login": bool((settings.ferrum_broker_url or "").strip()),
         "oidc_issuer": settings.oidc_issuer if settings.auth_enabled else None,
         "mode": "production" if settings.auth_enabled else "development",
         "ga4gh_passport_support": True,

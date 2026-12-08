@@ -30,6 +30,7 @@ from app.services.blast_service import (
     get_blast_results,
     run_blast_search,
 )
+from app.services.ferrum_passport import passport_from_request
 
 logger = logging.getLogger(__name__)
 
@@ -133,8 +134,14 @@ async def blast_search(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="subject_drs must be a DRS object id",
             )
+        token = passport_from_request(request)
+        if not token:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Sign in so this call can carry your passport",
+            )
         try:
-            run_id = await submit_allowlisted_blast(sequence, subject)
+            run_id = await submit_allowlisted_blast(sequence, subject, token)
         except RuntimeError as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -180,7 +187,13 @@ async def blast_results(
     """Get BLAST results for run_id (from results.xml). Optionally include related papers."""
     try:
         if is_demo_profile() and get_settings().execution_gate_url and run_id.startswith("run-"):
-            results = await allowlisted_results(run_id)
+            token = passport_from_request(request)
+            if not token:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Sign in so this call can carry your passport",
+                )
+            results = await allowlisted_results(run_id, token)
         else:
             results = await get_blast_results(db, run_id, current_user=current_user)
     except ValueError as e:

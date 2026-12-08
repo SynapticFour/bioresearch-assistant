@@ -17,6 +17,7 @@ function appLoginPath(): string {
 
 export interface AuthStatusResponse {
   auth_enabled: boolean;
+  broker_login?: boolean;
   mode: string;
   oidc_issuer?: string | null;
   ga4gh_passport_support: boolean;

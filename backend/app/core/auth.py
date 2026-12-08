@@ -9,6 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import get_settings
 from app.services.auth_service import AuthService, extract_roles
+from app.services.broker_login import broker_userinfo_ok
 
 security = HTTPBearer(auto_error=False)
 
@@ -90,13 +91,23 @@ async def get_current_user(
 
     try:
         user = await auth_service.extract_ga4gh_passports(token)
-        return user
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=str(e),
             headers={"WWW-Authenticate": "Bearer"},
         ) from e
+    broker = (settings.ferrum_broker_url or "").strip()
+    if broker:
+        internal = (settings.broker_internal_url or broker).rstrip("/")
+        live = await broker_userinfo_ok(userinfo_url=f"{internal}/userinfo", token=token)
+        if not live:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Passport was not accepted",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    return user
 
 
 async def require_admin(

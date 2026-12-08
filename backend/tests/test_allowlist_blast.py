@@ -2,7 +2,7 @@
 
 from app.core.llm_choice import question_text_leaves_this_host, sovereignty_for
 from app.services.allowlist_blast import SEEDED_QUERY, normalized_sequence, parse_blast_xml
-from app.services.ferrum_passport import clear_passport_cache, ferrum_bearer
+from app.services.ferrum_passport import ferrum_bearer
 
 XML = """
 makeblastdb: done
@@ -63,17 +63,24 @@ def test_remote_openai_compatible_is_partial() -> None:
 
 
 def test_static_bearer_does_not_call_the_broker(monkeypatch) -> None:
-    clear_passport_cache()
-
     class Settings:
         ferrum_bearer_token = "tok-static"
-        ferrum_broker_url = "https://broker.example"
-        ferrum_demo_user = "researcher"
-        ferrum_demo_password = "secret"
-        ferrum_broker_return_url = "https://example/"
+        session_cookie_name = "bra_access_token"
 
     monkeypatch.setattr(
         "app.services.ferrum_passport.get_settings",
         lambda: Settings(),
     )
     assert ferrum_bearer() == "tok-static"
+
+
+def test_demo_password_is_not_a_bearer(monkeypatch) -> None:
+    class Settings:
+        ferrum_bearer_token = None
+        session_cookie_name = "bra_access_token"
+
+    monkeypatch.setattr(
+        "app.services.ferrum_passport.get_settings",
+        lambda: Settings(),
+    )
+    assert ferrum_bearer() is None

@@ -80,22 +80,27 @@ class Settings(BaseSettings):
     )
     ferrum_broker_url: str | None = Field(
         default=None,
-        description="Broker login URL used to obtain a demo passport when no bearer is set",
+        description="Public broker origin. When set, browser login uses this broker",
         validation_alias="FERRUM_BROKER_URL",
+    )
+    broker_internal_url: str | None = Field(
+        default=None,
+        description="In-network broker origin for the code exchange and UserInfo",
+        validation_alias="BROKER_INTERNAL_URL",
     )
     ferrum_broker_return_url: str | None = Field(
         default=None,
-        description="return_url for the broker login redirect",
+        description="Unused. The public callback is OIDC_REDIRECT_URI",
         validation_alias="FERRUM_BROKER_RETURN_URL",
     )
     ferrum_demo_user: str | None = Field(
         default=None,
-        description="Published demo persona used only when the broker URL is set",
+        description="Ignored. BRA does not sign in as a shared persona",
         validation_alias="FERRUM_DEMO_USER",
     )
     ferrum_demo_password: str | None = Field(
         default=None,
-        description="Password for the published demo persona. Never log this value",
+        description="Ignored. Never used as a Ferrum credential",
         validation_alias="FERRUM_DEMO_PASSWORD",
     )
     execution_gate_url: str | None = Field(
@@ -280,6 +285,16 @@ class Settings(BaseSettings):
     oidc_issuer: str = Field(default="", description="OIDC issuer URL (e.g. Keycloak realm)")
     oidc_client_id: str = Field(default="", description="OIDC client ID")
     oidc_client_secret: str = Field(default="", description="OIDC client secret")
+    oidc_jwks_url: str = Field(
+        default="",
+        description="JWKS URL. When set, token verification skips discovery",
+        validation_alias="OIDC_JWKS_URL",
+    )
+    passport_audience: str = Field(
+        default="",
+        description="Expected aud on a broker passport. Falls back to OIDC_CLIENT_ID",
+        validation_alias="PASSPORT_AUDIENCE",
+    )
     oidc_redirect_uri: str = Field(
         default="http://localhost:8000/api/v1/auth/callback",
         description="OIDC redirect URI after login",
@@ -404,15 +419,18 @@ class Settings(BaseSettings):
 
     @property
     def auth_enabled(self) -> bool:
-        """True if OIDC is configured (production auth)."""
-        return bool(self.oidc_issuer and self.oidc_client_id)
+        """True when a broker passport login or an OIDC client is configured."""
+        issuer = (self.oidc_issuer or "").strip()
+        audience = (self.passport_audience or self.oidc_client_id or "").strip()
+        if (self.ferrum_broker_url or "").strip() and issuer and audience:
+            return True
+        return bool(issuer and (self.oidc_client_id or "").strip())
 
     @property
     def allows_unauthenticated_dev(self) -> bool:
         """True only for explicit local/test deploys — not the empty default."""
         dep = (self.deployment or "").strip().lower()
-        # demo is the public slim image: auth stays off until a broker client exists.
-        return dep in ("local", "development", "test", "demo")
+        return dep in ("local", "development", "test")
 
     @property
     def is_production_runtime(self) -> bool:
@@ -511,6 +529,7 @@ class Settings(BaseSettings):
         "ferrum_wes_url",
         "ferrum_bearer_token",
         "ferrum_broker_url",
+        "broker_internal_url",
         "ferrum_broker_return_url",
         "ferrum_demo_user",
         "ferrum_demo_password",

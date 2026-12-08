@@ -74,8 +74,11 @@ class AuthService:
     async def get_jwks(self, *, force_refresh: bool = False) -> dict[str, Any]:
         """Fetch JSON Web Key Set for token verification. Refetch on rotation."""
         if self._jwks is None or force_refresh:
-            config = await self.get_oidc_config()
-            jwks_uri = config.get("jwks_uri")
+            raw_jwks = getattr(self.settings, "oidc_jwks_url", "")
+            jwks_uri = raw_jwks.strip() if isinstance(raw_jwks, str) else ""
+            if not jwks_uri:
+                config = await self.get_oidc_config()
+                jwks_uri = config.get("jwks_uri") or ""
             if not jwks_uri:
                 raise ValueError("OIDC config has no jwks_uri")
             async with httpx.AsyncClient(timeout=30.0) as client:
@@ -95,10 +98,13 @@ class AuthService:
 
         async def _decode(jwks: dict[str, Any]) -> dict[str, Any]:
             key = _get_signing_key_from_jwks(token, jwks)
+            audience = self.settings.passport_audience or self.settings.oidc_client_id
+            if not isinstance(audience, str):
+                audience = self.settings.oidc_client_id
             kwargs: dict[str, Any] = {
                 "algorithms": algorithms,
-                "audience": self.settings.oidc_client_id,
-                "options": {"verify_aud": bool(self.settings.oidc_client_id)},
+                "audience": audience,
+                "options": {"verify_aud": bool(audience)},
             }
             if self.settings.oidc_issuer:
                 kwargs["issuer"] = self.settings.oidc_issuer
@@ -217,7 +223,7 @@ class AuthService:
         return {
             "sub": claims.get("sub"),
             "email": email,
-            "name": claims.get("name"),
+            "name": claims.get("name") or claims.get("preferred_username"),
             "passports": passports,
             "visas": verified,
             "roles": extract_roles(claims),
