@@ -125,7 +125,12 @@ async def _compute_features() -> dict[str, Any]:
     else:
         features["blast_scope"] = "off"
     features["nextflow"] = shutil.which("nextflow") is not None
-    features["phenopackets"] = not is_demo_profile()
+    try:
+        import phenopackets.schema.v2  # noqa: F401
+
+        features["phenopackets"] = True
+    except ImportError:
+        features["phenopackets"] = False
     features["locus_rag"] = bool(getattr(settings, "locus_enabled", False))
 
     from app.core.llm_choice import anthropic_key_usable

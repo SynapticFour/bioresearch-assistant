@@ -52,7 +52,23 @@ export function LoginPage() {
           </div>
         )}
 
-        {authStatus?.mode === "production" && (
+        {authStatus?.mode === "production" && authStatus.broker_login && (
+          <div className="login-buttons space-y-3">
+            <Button
+              className="w-full"
+              size="lg"
+              onClick={() => authService.login()}
+            >
+              Anmelden
+            </Button>
+            <p className="hint mt-4 text-center text-xs text-slate-500">
+              Dieselbe Anmeldung wie bei Ferrum. Wenn Sie hier schon angemeldet sind,
+              bleibt das Passwortfeld weg. Ferrum prüft das Visa dieses Passports.
+            </p>
+          </div>
+        )}
+
+        {authStatus?.mode === "production" && !authStatus.broker_login && (
           <div className="login-buttons space-y-3">
             <Button
               className="w-full"

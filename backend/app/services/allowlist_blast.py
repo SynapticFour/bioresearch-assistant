@@ -13,7 +13,6 @@ import httpx
 
 from app.core.config import get_settings
 from app.schemas.blast import HSP, BLASTHit, BLASTResults, BLASTStatistics
-from app.services.ferrum_passport import ferrum_bearer
 
 SEEDED_QUERY = "ACGTACGTACGTACGTACGTACGTACGTACGT"
 WORKFLOW_URL = "blast-synthetic"
@@ -98,12 +97,11 @@ def _int(node: ET.Element, tag: str) -> int | None:
         return None
 
 
-async def submit_allowlisted_blast(query: str, subject: str | None = None) -> str:
+async def submit_allowlisted_blast(query: str, subject: str | None = None, bearer: str = "") -> str:
     settings = get_settings()
     gate = (settings.execution_gate_url or "").rstrip("/")
     if not gate:
         raise RuntimeError("execution gate is not configured")
-    bearer = ferrum_bearer()
     if not bearer:
         raise RuntimeError("no passport for the execution gate")
     params: dict[str, str] = {"query": normalized_sequence(query)}
@@ -128,10 +126,9 @@ async def submit_allowlisted_blast(query: str, subject: str | None = None) -> st
     return run_id
 
 
-async def allowlisted_results(run_id: str) -> BLASTResults:
+async def allowlisted_results(run_id: str, bearer: str) -> BLASTResults:
     settings = get_settings()
     gate = (settings.execution_gate_url or "").rstrip("/")
-    bearer = ferrum_bearer()
     if not gate or not bearer:
         raise RuntimeError("execution gate passport is not configured")
     headers = {"Authorization": f"Bearer {bearer}", "Accept": "application/json"}
