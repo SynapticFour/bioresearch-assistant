@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { DemoInstallNote } from "@/components/DemoInstallNote";
+import { useFeatureFlags } from "@/hooks/useFeatureFlags";
 import { useHealth } from "@/hooks/useHealth";
 import { useToast } from "@/contexts/ToastContext";
 import { Button } from "@/components/ui/button";
@@ -32,7 +33,8 @@ export function PhenoFlowPage() {
   const { showError, showSuccess } = useToast();
   const queryClient = useQueryClient();
   const healthQuery = useHealth();
-  const demoInstall = healthQuery.data?.profile === "demo";
+  const features = useFeatureFlags();
+  const nextflowMissing = healthQuery.isSuccess && !features.nextflow;
 
   const [tab, setTab] = useState<PhenoFlowTab>("query");
   const [hpoTermsRaw, setHpoTermsRaw] = useState<string>("HP:0001250");
@@ -89,7 +91,7 @@ export function PhenoFlowPage() {
 
   const runItems = lastRun?.items ?? [];
 
-  if (demoInstall) {
+  if (nextflowMissing) {
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold text-slate-800">PhenoFlow</h1>

@@ -11,14 +11,14 @@ export function DemoInstallNote({ compact = false }: { compact?: boolean }) {
         </p>
       ) : (
         <>
-          <p className="font-medium">In der lokalen Installation</p>
+          <p className="font-medium">Nextflow ist in dieser Fassung nicht dabei</p>
           <p className="mt-1">
-            Phenopackets und Nextflow gehören zur vollständigen Installation und
-            laufen dort auf dem eigenen Rechner. Diese Demo führt ein synthetisches
-            BLAST gegen eine kurze Sequenz über die Allowlist aus. nt und nr bleiben
-            bei Ihnen. Literatur, Stichwort-Fragen, Zusammenfassungen und
-            Pseudonymisierung per Muster können Sie hier testen. Das Sprachmodell
-            der Demo ist Groq. Fragen verlassen diesen Rechner.
+            Nextflow gehört zur vollständigen Installation und läuft dort auf dem
+            eigenen Rechner. Diese Demo führt BLAST gegen eine DRS-Sequenz über die
+            Allowlist aus. Phenopackets können Sie hier anlegen. Literatur,
+            Stichwort-Fragen, Zusammenfassungen und Pseudonymisierung per Muster
+            können Sie hier testen. Das Sprachmodell der Demo ist Groq. Fragen
+            verlassen diesen Rechner.
           </p>
         </>
       )}

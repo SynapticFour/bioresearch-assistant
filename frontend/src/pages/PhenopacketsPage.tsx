@@ -9,7 +9,7 @@ import {
   type PhenopacketItem,
   type PhenopacketAssetSummary,
 } from "@/api/endpoints";
-import { DemoInstallNote } from "@/components/DemoInstallNote";
+import { useFeatureFlags } from "@/hooks/useFeatureFlags";
 import { useToast } from "@/contexts/ToastContext";
 import { useHealth } from "@/hooks/useHealth";
 import { Button } from "@/components/ui/button";
@@ -111,7 +111,7 @@ export function PhenopacketsPage() {
   const queryClient = useQueryClient();
   const { showSuccess, showError } = useToast();
   const healthQuery = useHealth();
-  const demoInstall = healthQuery.data?.profile === "demo";
+  const features = useFeatureFlags();
   const [createOpen, setCreateOpen] = useState(false);
   const [createStep, setCreateStep] = useState<1 | 2 | 3>(1);
   const [clinicalText, setClinicalText] = useState("");
@@ -162,7 +162,7 @@ export function PhenopacketsPage() {
   const { data: list = [], isLoading } = useQuery({
     queryKey: ["phenopackets"],
     queryFn: () => phenopackets.list(),
-    enabled: healthQuery.isSuccess && !demoInstall,
+    enabled: healthQuery.isSuccess && features.phenopackets,
   });
 
   const createMutation = useMutation({
@@ -223,11 +223,13 @@ export function PhenopacketsPage() {
     });
   }, [form, createMutation, showError]);
 
-  if (demoInstall) {
+  if (healthQuery.isSuccess && !features.phenopackets) {
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold text-slate-800">Phenopackets</h1>
-        <DemoInstallNote />
+        <p className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+          Phenopackets sind in dieser Fassung nicht enthalten.
+        </p>
       </div>
     );
   }
