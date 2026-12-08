@@ -7,6 +7,7 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+- The Phenopackets page follows the health feature. A build that includes the schema shows the list and the create button. PhenoFlow stays closed while Nextflow is absent, and that note no longer says Phenopackets are missing.
 - The demo signs in through the GA4GH broker, the same entry Ferrum uses. The browser passport is stored as an httpOnly cookie and sent on Ferrum and execution-gate calls. A shared researcher password is not used. Phenopackets are part of the slim demo image.
 - Licence is Apache-2.0 from this commit. Versions released before this change were published under the Business Source License 1.1. See [LICENSING-HISTORY.md](LICENSING-HISTORY.md).
 - A `v*.*.*` tag no longer builds or attaches `bra-offline-*.tar.gz` or `models-bundle-*.tar.gz`. GitHub rejects a Release asset at or above 2 GiB. The tag still publishes the two GHCR images, `install.sh`, `import.sh`, and `SHA256SUMS.txt`. The archives are built on `workflow_dispatch` and distributed as an OCI artifact or from a download host ([docs/RELEASING.md](docs/RELEASING.md)).

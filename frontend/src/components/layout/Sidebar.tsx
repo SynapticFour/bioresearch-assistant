@@ -69,9 +69,11 @@ export function Sidebar({ collapsed }: SidebarProps) {
   const { data: healthData, isSuccess } = useHealth();
   const features = useFeatureFlags();
   const { t } = useTranslation();
-  const items = navItems.filter(
-    (item) => item.to !== "/phenopackets" || features.phenopackets
-  );
+  const items = navItems.filter((item) => {
+    if (item.to === "/phenopackets") return features.phenopackets;
+    if (item.to === "/phenoflow") return features.nextflow;
+    return true;
+  });
   const isHealthy = isSuccess && healthData != null;
 
   return (
