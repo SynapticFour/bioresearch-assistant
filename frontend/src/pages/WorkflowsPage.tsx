@@ -1,6 +1,8 @@
 import { useState, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Settings, Play, ExternalLink, BadgeCheck } from "lucide-react";
+import { useFeatureFlags } from "@/hooks/useFeatureFlags";
 import {
   wes,
   type WesRunSummary,
@@ -565,6 +567,7 @@ function LogsModal({
 // --- Main page ---
 
 export function WorkflowsPage() {
+  const features = useFeatureFlags();
   const queryClient = useQueryClient();
   const [workflow, setWorkflow] = useState<WorkflowKind>("blast");
   const [blastQuery, setBlastQuery] = useState("");
@@ -701,26 +704,43 @@ export function WorkflowsPage() {
         <h1 className="text-2xl font-semibold text-slate-800">Workflows (WES)</h1>
       </div>
 
-      <StartPanel
-        workflow={workflow}
-        setWorkflow={setWorkflow}
-        blastQuery={blastQuery}
-        setBlastQuery={setBlastQuery}
-        blastDatabase={blastDatabase}
-        setBlastDatabase={setBlastDatabase}
-        blastEvalue={blastEvalue}
-        setBlastEvalue={setBlastEvalue}
-        starFastqFiles={starFastqFiles}
-        setStarFastqFiles={setStarFastqFiles}
-        starReference={starReference}
-        setStarReference={setStarReference}
-        customUrl={customUrl}
-        setCustomUrl={setCustomUrl}
-        customParamsJson={customParamsJson}
-        setCustomParamsJson={setCustomParamsJson}
-        onSubmit={handleSubmit}
-        isSubmitting={submitMutation.isPending}
-      />
+      {features.nextflow ? (
+        <StartPanel
+          workflow={workflow}
+          setWorkflow={setWorkflow}
+          blastQuery={blastQuery}
+          setBlastQuery={setBlastQuery}
+          blastDatabase={blastDatabase}
+          setBlastDatabase={setBlastDatabase}
+          blastEvalue={blastEvalue}
+          setBlastEvalue={setBlastEvalue}
+          starFastqFiles={starFastqFiles}
+          setStarFastqFiles={setStarFastqFiles}
+          starReference={starReference}
+          setStarReference={setStarReference}
+          customUrl={customUrl}
+          setCustomUrl={setCustomUrl}
+          customParamsJson={customParamsJson}
+          setCustomParamsJson={setCustomParamsJson}
+          onSubmit={handleSubmit}
+          isSubmitting={submitMutation.isPending}
+        />
+      ) : (
+        <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="mb-2 text-lg font-semibold text-slate-800">Auswertung</h2>
+          <p className="mb-4 text-sm text-slate-600">
+            Auf diesem Host starten Sie die Suche unter BLAST. Der Befehl ist fest,
+            nt und nr sind nicht eingehängt. STAR, GATK und eigene Nextflow-Workflows
+            laufen hier nicht.
+          </p>
+          <Link
+            to="/blast"
+            className="inline-flex items-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
+          >
+            BLAST öffnen
+          </Link>
+        </section>
+      )}
 
       <RunsTable
         runs={runs}

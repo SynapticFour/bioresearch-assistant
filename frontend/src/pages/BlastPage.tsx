@@ -94,15 +94,9 @@ export function BlastPage() {
             für die Allowlist.
           </div>
         )}
-        {features.nextflow ? (
+        {features.nextflow && (
           <div className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm text-teal-900">
             ✓ Nextflow verfügbar
-          </div>
-        ) : (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            Nextflow läuft in dieser Umgebung nicht. Eine lokale Installation
-            startet Workflows auf dem eigenen Rechner. Diese Demo reicht sie an
-            Ferrum weiter.
           </div>
         )}
         <div>
