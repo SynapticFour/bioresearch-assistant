@@ -603,9 +603,10 @@ export function PseudonymizePage() {
               ✓ NLP-Erkennung aktiv (Namen, Orte, etc.)
             </div>
           ) : (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-              ℹ️ Basis-Erkennung (Datum, Email, Telefon). Für vollständige
-              NLP-Erkennung: lokale Installation mit spaCy.
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+              Diese Demo erkennt E-Mail, Telefon, Datum, Patientennummer und
+              Namen nach „Patient“ oder „Dr. med.“ am Muster. Eine Installation
+              mit spaCy erkennt Namen und Orte auch ohne diese Wörter.
             </div>
           )}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
