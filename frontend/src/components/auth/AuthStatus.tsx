@@ -28,9 +28,9 @@ export function AuthStatus() {
       <Badge
         variant="secondary"
         className="bg-amber-100 text-amber-800 border-amber-200 text-xs"
-        title="Auth deaktiviert — Dev-Modus"
+        title="Demo: keine Anmeldung. Fragen gehen an Groq."
       >
-        Dev Mode — Auth deaktiviert
+        Demo: keine Anmeldung. Fragen gehen an Groq.
       </Badge>
     );
   }
