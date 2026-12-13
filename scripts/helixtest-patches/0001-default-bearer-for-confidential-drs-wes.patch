@@ -1,86 +1,58 @@
-diff --git a/helixtest/crates/common/src/http.rs b/helixtest/crates/common/src/http.rs
---- a/helixtest/crates/common/src/http.rs
-+++ b/helixtest/crates/common/src/http.rs
-@@ -42,6 +42,20 @@ impl HttpClient {
-         &self.inner
-     }
-
-+    fn attach_default_bearer(
-+        &self,
-+        builder: reqwest::RequestBuilder,
-+    ) -> reqwest::RequestBuilder {
-+        match std::env::var("HELIXTEST_DEFAULT_BEARER") {
-+            Ok(token) if !token.trim().is_empty() => builder.bearer_auth(token.trim()),
-+            _ => builder,
-+        }
-+    }
-+
-+    pub fn get_builder(&self, url: &str) -> reqwest::RequestBuilder {
-+        self.attach_default_bearer(self.inner.get(url))
-+    }
-+
-     #[instrument(skip(self))]
-     pub async fn get_json(&self, url: &str) -> Result<serde_json::Value> {
-         let resp = self.get_with_retry(url).await?;
-@@ -76,9 +90,11 @@ impl HttpClient {
-             "POST request"
-         );
-         let resp = self
--            .inner
--            .post(url)
--            .header("Content-Type", "application/json")
-+            .attach_default_bearer(
-+                self.inner
-+                    .post(url)
-+                    .header("Content-Type", "application/json"),
-+            )
-             .body(body_str)
-             .send()
-             .await?;
-@@ -109,7 +125,7 @@ impl HttpClient {
-         let strategy = ExponentialBackoff::from_millis(200)
-             .map(jitter)
-             .take(GET_RETRY_ATTEMPTS);
--        let resp = Retry::spawn(strategy, || async { self.inner.get(url).send().await }).await?;
-+        let resp = Retry::spawn(strategy, || async { self.get_builder(url).send().await }).await?;
-         Ok(resp)
-     }
- }
 diff --git a/helixtest/crates/framework/src/drs.rs b/helixtest/crates/framework/src/drs.rs
+index 7e2d003..a833044 100644
 --- a/helixtest/crates/framework/src/drs.rs
 +++ b/helixtest/crates/framework/src/drs.rs
-@@ -40,7 +40,7 @@ async fn level0_reachable(cfg: &TestConfig, client: &HttpClient) -> TestCaseResu
-     );
-     level0_http(
-         "DRS object endpoint reachable",
--        client.inner().get(&url).send().await,
-+        client.get_builder(&url).send().await,
-     )
+@@ -205,7 +205,7 @@ enum ObjectGet {
  }
-
-@@ -147,7 +147,7 @@ async fn level2_checksum_correctness(
-             .ok_or_else(|| anyhow::anyhow!("sha256 checksum entry missing checksum field"))?;
-
-         let access_url = first_access_url(&v)?;
--        let resp = client.inner().get(access_url).send().await?;
-+        let resp = client.get_builder(access_url).send().await?;
-         if !resp.status().is_success() {
-             anyhow::bail!(
-                 "Failed to download DRS object for checksum validation: {}",
-@@ -232,8 +232,7 @@ async fn level2_range_request(cfg: &TestConfig, client: &HttpClient) -> TestCase
-         let access_url = first_access_url(&v)?;
-
-         let resp = client
--            .inner()
--            .get(access_url)
-+            .get_builder(access_url)
-             .header("Range", "bytes=0-1023")
-             .send()
-             .await?;
+ 
+ async fn get_object(client: &HttpClient, url: &str) -> Result<ObjectGet> {
+-    let resp = client.inner().get(url).send().await?;
++    let resp = client.get_builder(url).send().await?;
+     let status = resp.status().as_u16();
+     if status == 404 {
+         return Ok(ObjectGet::NotFound { status });
+@@ -225,7 +225,7 @@ async fn level0_reachable(
+     fixture: &DrsTestFixture,
+ ) -> TestCaseResult {
+     let url = object_url(cfg, &fixture.object_id);
+-    let send = client.inner().get(&url).send().await;
++    let send = client.get_builder(&url).send().await;
+     match &send {
+         Ok(resp) if resp.status().as_u16() == 404 => {
+             return skip_fixture(
+@@ -510,7 +510,7 @@ async fn checksum_against_bytes(
+ }
+ 
+ async fn download_capped(client: &HttpClient, url: &str, limit: usize) -> Result<Vec<u8>> {
+-    let resp = client.inner().get(url).send().await?;
++    let resp = client.get_builder(url).send().await?;
+     if !resp.status().is_success() {
+         anyhow::bail!(
+             "Failed to download DRS object for checksum validation: {}",
+@@ -620,8 +620,7 @@ async fn level2_range_request(
+ async fn range_protocol(client: &HttpClient, v: &Value) -> Result<()> {
+     let access_url = first_access_url(v)?;
+     let resp = client
+-        .inner()
+-        .get(access_url)
++        .get_builder(access_url)
+         .header("Range", "bytes=0-1023")
+         .send()
+         .await?;
+@@ -667,7 +666,7 @@ async fn level5_invalid_id_404(
+ ) -> TestCaseResult {
+     let unknown = fixture.unknown_object_id();
+     let url = object_url(cfg, &unknown);
+-    let res = client.inner().get(&url).send().await;
++    let res = client.get_builder(&url).send().await;
+     let result = res.map_err(anyhow::Error::from).and_then(|resp| {
+         if resp.status().as_u16() == 404 {
+             Ok(())
 diff --git a/helixtest/crates/framework/src/wes.rs b/helixtest/crates/framework/src/wes.rs
+index e44bf9f..6a5a117 100644
 --- a/helixtest/crates/framework/src/wes.rs
 +++ b/helixtest/crates/framework/src/wes.rs
-@@ -41,8 +41,8 @@ async fn level0_service_info_reachable(cfg: &TestConfig, client: &HttpClient) ->
+@@ -79,7 +79,7 @@ async fn level0_service_info_reachable(cfg: &TestConfig, client: &HttpClient) ->
      );
      level0_http(
          "WES service-info reachable",
@@ -88,5 +60,4 @@ diff --git a/helixtest/crates/framework/src/wes.rs b/helixtest/crates/framework/
 +        client.get_builder(&url).send().await,
      )
  }
-
- async fn level1_service_info_schema(cfg: &TestConfig, client: &HttpClient) -> TestCaseResult {
+ 
