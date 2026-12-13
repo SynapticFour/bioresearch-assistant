@@ -104,7 +104,7 @@ jobs:
       OIDC_CLIENT_ID: helixtest-audience
       OIDC_CLIENT_SECRET: ""
       ANTHROPIC_API_KEY: ""
-      HELIXTEST_REF: 1832c043e1679ec283cb2113510ee33684317cce
+      HELIXTEST_REF: 90a3c8faf603bdf0a429dc0a6d49c6afa6693bb8
 
     steps:
       - uses: actions/checkout@v7
