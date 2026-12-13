@@ -120,6 +120,7 @@ def _log_drs_event(
 @router.post(
     "/objects",
     response_model=DrsObject,
+    response_model_exclude_none=True,
     status_code=status.HTTP_201_CREATED,
     summary="DRS-Objekt registrieren",
     description="Upload (bis 500MB) oder Server-Pfad für große Dateien.",
@@ -257,6 +258,7 @@ async def extract_file_metadata(
 @router.get(
     "/objects/{object_id:path}/access/{access_id}",
     response_model=AccessURL,
+    response_model_exclude_none=True,
     status_code=status.HTTP_200_OK,
 )
 async def get_drs_access(
@@ -358,7 +360,13 @@ async def stream_drs_object(
     )
 
 
-@router.get("/objects/{object_id:path}", response_model=DrsObject, status_code=status.HTTP_200_OK)
+# GA4GH DRS: optional fields are omitted, not null (the schema has no nullable arrays).
+@router.get(
+    "/objects/{object_id:path}",
+    response_model=DrsObject,
+    response_model_exclude_none=True,
+    status_code=status.HTTP_200_OK,
+)
 async def get_drs_object(
     request: Request,
     object_id: str,

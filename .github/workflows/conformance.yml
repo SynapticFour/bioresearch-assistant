@@ -104,7 +104,9 @@ jobs:
       OIDC_CLIENT_ID: helixtest-audience
       OIDC_CLIENT_SECRET: ""
       ANTHROPIC_API_KEY: ""
-      HELIXTEST_REF: 1832c043e1679ec283cb2113510ee33684317cce
+      HELIXTEST_REF: 90a3c8faf603bdf0a429dc0a6d49c6afa6693bb8
+      # HelixTest attaches TEST_BEARER only to these hosts (native since v0.1.4).
+      HELIXTEST_BEARER_HOSTS: "127.0.0.1"
 
     steps:
       - uses: actions/checkout@v7
@@ -179,9 +181,11 @@ jobs:
           DRS_URL: http://127.0.0.1:8080/ga4gh/drs/v1
         run: |
           cd "${RUNNER_TEMP}/helixtest"
+          # Any failing check fails the job. No --fail-level: the profile has no auth
+          # service URL (token-only checks), so HelixTest scores the auth service at
+          # Level 0 by construction and --fail-level 1 could never pass.
           cargo run -p helixtest-cli --bin helixtest -- \
             --all \
             --profile bioresearch-assistant \
             --mode generic \
-            --report json \
-            --fail-level 1
+            --report json

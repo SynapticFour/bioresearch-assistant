@@ -33,15 +33,24 @@ def upgrade() -> None:
     if "ix_papers_pmid" in indexes:
         # keep non-unique index; unique was on the column itself
         pass
-    for name in list(paper_uniques):
-        if name and "pmid" in name.lower() and "user" not in name.lower():
-            op.drop_constraint(name, "papers", type_="unique")
-    if "uq_papers_pmid_user" not in paper_uniques:
-        op.create_unique_constraint("uq_papers_pmid_user", "papers", ["pmid", "user_id"])
+    # Batch mode: SQLite cannot ALTER constraints and rebuilds the table;
+    # PostgreSQL runs the same ALTER statements as before.
+    drop = [
+        name
+        for name in paper_uniques
+        if name and "pmid" in name.lower() and "user" not in name.lower()
+    ]
+    if drop or "uq_papers_pmid_user" not in paper_uniques:
+        with op.batch_alter_table("papers") as batch_op:
+            for name in drop:
+                batch_op.drop_constraint(name, type_="unique")
+            if "uq_papers_pmid_user" not in paper_uniques:
+                batch_op.create_unique_constraint("uq_papers_pmid_user", ["pmid", "user_id"])
 
 
 def downgrade() -> None:
-    op.drop_constraint("uq_papers_pmid_user", "papers", type_="unique")
+    with op.batch_alter_table("papers") as batch_op:
+        batch_op.drop_constraint("uq_papers_pmid_user", type_="unique")
     op.drop_index("ix_workflow_runs_team_id", table_name="workflow_runs")
     op.drop_index("ix_workflow_runs_user_id", table_name="workflow_runs")
     op.drop_column("workflow_runs", "team_id")
