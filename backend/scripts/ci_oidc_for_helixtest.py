@@ -58,7 +58,12 @@ def _prepare_state(issuer: str, audience: str, state_dir: Path) -> str:
     }
     (state_dir / "jwks.json").write_text(json.dumps(jwks), encoding="utf-8")
 
+    now = int(time.time())
     claims = {
+        # AuthService verifies the issuer when OIDC_ISSUER is set.
+        "iss": issuer,
+        "iat": now,
+        "exp": now + 6 * 3600,
         "sub": "helixtest-ci-user",
         "aud": audience,
         "email": "contact@synapticfour.com",
