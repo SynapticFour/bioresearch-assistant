@@ -1,7 +1,7 @@
 export const translations = {
   de: {
     literature: {
-      title: "Literature Mining",
+      title: "Literaturrecherche",
       search: "Suchen",
       save: "Speichern",
       noResults: "Keine Ergebnisse gefunden",
