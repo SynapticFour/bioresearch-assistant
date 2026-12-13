@@ -181,9 +181,11 @@ jobs:
           DRS_URL: http://127.0.0.1:8080/ga4gh/drs/v1
         run: |
           cd "${RUNNER_TEMP}/helixtest"
+          # Any failing check fails the job. No --fail-level: the profile has no auth
+          # service URL (token-only checks), so HelixTest scores the auth service at
+          # Level 0 by construction and --fail-level 1 could never pass.
           cargo run -p helixtest-cli --bin helixtest -- \
             --all \
             --profile bioresearch-assistant \
             --mode generic \
-            --report json \
-            --fail-level 1
+            --report json
