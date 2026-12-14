@@ -7,6 +7,7 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+- **Single sign-on (v0.2.16).** With the broker, the login page tries one silent sign-in per tab (`prompt=none`), so a Keycloak session from Ferrum or another app on the same broker signs the assistant in. Without one the broker answers `login_required` and the page shows the sign-in button (`/login?sso=0`). Sign-out returns the broker `/logout` URL, which ends the Keycloak session for every app on that broker. Needs ga4gh-infra 0.2.16. `VERSIONS.lock` pins Ferrum v0.3.26 and ga4gh-infra-v0.2.16.
 - On a host whose BLAST scope is the allowlist, Workflows does not offer STAR, GATK, a custom Nextflow URL, or a BLAST form that asks for nt, nr, and an e-value. The page points at BLAST. The BLAST page no longer adds a Nextflow warning beside a working search. Pseudonymization states which patterns this demo recognizes.
 - The Phenopackets page follows the health feature. A build that includes the schema shows the list and the create button. PhenoFlow stays closed while Nextflow is absent, and that note no longer says Phenopackets are missing.
 - The demo signs in through the GA4GH broker, the same entry Ferrum uses. The browser passport is stored as an httpOnly cookie and sent on Ferrum and execution-gate calls. A shared researcher password is not used. Phenopackets are part of the slim demo image.
