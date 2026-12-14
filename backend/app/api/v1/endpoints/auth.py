@@ -20,7 +20,12 @@ from app.core.config import get_settings
 from app.core.isolation import extract_team_id, get_scope_filter
 from app.core.limiter import limiter
 from app.services.auth_service import AuthService
-from app.services.broker_login import broker_authorize_url, exchange_broker_code
+from app.services.broker_login import (
+    SILENT_LOGIN_ERRORS,
+    broker_authorize_url,
+    broker_logout_url,
+    exchange_broker_code,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -91,11 +96,20 @@ async def login(
     request: Request,
     provider: str = "oidc",
     login_hint: str = "",
+    prompt: str = "",
     auth_service: AuthService = Depends(get_auth_service),
 ) -> RedirectResponse:
-    """Login with the broker, or with an OIDC provider when no broker is set."""
+    """Login with the broker, or with an OIDC provider when no broker is set.
+
+    ``prompt=none`` tries a silent sign-in (single sign-on with Ferrum and the
+    other apps on the same broker); ``prompt=login`` forces the sign-in form.
+    """
     _ = auth_service
     settings = get_settings()
+    if prompt not in ("", "none", "login"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="prompt must be none or login"
+        )
     if (settings.ferrum_broker_url or "").strip():
         redirect_uri = (settings.oidc_redirect_uri or "").strip()
         if not redirect_uri:
@@ -113,6 +127,7 @@ async def login(
             nonce=nonce,
             challenge=challenge,
             login_hint=_login_hint_ok(login_hint),
+            prompt=prompt or None,
         )
         redirect = RedirectResponse(url=url)
         cookie_kw = {
@@ -181,8 +196,9 @@ async def login(
 @router.get("/callback")
 async def callback(
     request: Request,
-    code: str,
+    code: str = Query(default=""),
     state: str = Query(default=""),
+    error: str = Query(default=""),
     auth_service: AuthService = Depends(get_auth_service),
 ) -> RedirectResponse:
     """OIDC callback — exchange code, set httpOnly cookie, redirect to SPA."""
@@ -198,6 +214,21 @@ async def callback(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="OAuth state mismatch",
         )
+    provider = _verify_oauth_state(state)
+    if error:
+        if error not in SILENT_LOGIN_ERRORS:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Sign-in failed")
+        # Silent sign-in found no IdP session: show the sign-in page, no error.
+        frontend = (settings.frontend_base_url or "http://localhost:5173").rstrip("/")
+        redirect = RedirectResponse(
+            url=f"{frontend}/login?sso=0", status_code=status.HTTP_302_FOUND
+        )
+        redirect.delete_cookie(_OAUTH_STATE_COOKIE, path="/")
+        redirect.delete_cookie(_OAUTH_VERIFIER_COOKIE, path="/")
+        redirect.delete_cookie(_OAUTH_NONCE_COOKIE, path="/")
+        return redirect
+    if not code:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing code")
     provider = _verify_oauth_state(state)
     if provider == "broker":
         return await _broker_callback(request, code)
@@ -320,7 +351,17 @@ async def logout(request: Request) -> JSONResponse:
     """
     settings = get_settings()
     idp_logout_url: str | None = None
-    if settings.auth_enabled:
+    broker_public = (settings.ferrum_broker_url or "").strip()
+    if broker_public:
+        # Single sign-on: end the IdP session through the broker so Ferrum and
+        # the other apps on the same sign-in stop signing in silently too.
+        frontend = (settings.frontend_base_url or "http://localhost:5173").rstrip("/")
+        idp_logout_url = broker_logout_url(
+            broker_public=broker_public,
+            return_url=f"{frontend}/login?sso=0",
+            id_token=request.cookies.get(_ID_TOKEN_COOKIE),
+        )
+    elif settings.auth_enabled:
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 resp = await client.get(
