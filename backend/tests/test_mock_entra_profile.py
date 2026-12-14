@@ -121,6 +121,7 @@ async def test_logout_builds_rp_initiated_url() -> None:
         frontend_base_url="https://bra.institute.example",
         session_cookie_name="bra_access_token",
         allows_unauthenticated_dev=False,
+        ferrum_broker_url="",
     )
     mock_response = MagicMock()
     mock_response.json.return_value = discovery

@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { Shield } from "lucide-react";
-import { authService, type AuthStatusResponse } from "@/services/auth";
+import {
+  authService,
+  markSilentSignInTried,
+  silentSignInTried,
+  type AuthStatusResponse,
+} from "@/services/auth";
 import { Button } from "@/components/ui/button";
 
 function MicrosoftIcon() {
@@ -20,6 +25,20 @@ export function LoginPage() {
   useEffect(() => {
     authService.getStatus().then(setAuthStatus).catch(() => setAuthStatus(null));
   }, []);
+
+  // Single sign-on: with a Keycloak session from Ferrum, the demo site or the
+  // admin UI, sign in without a click. Once per tab; ?sso=0 means the broker
+  // found no session (or the user just signed out).
+  useEffect(() => {
+    if (authStatus?.mode !== "production" || !authStatus.broker_login) return;
+    if (new URLSearchParams(window.location.search).get("sso") === "0") {
+      markSilentSignInTried();
+      return;
+    }
+    if (silentSignInTried()) return;
+    markSilentSignInTried();
+    authService.login("none");
+  }, [authStatus]);
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4">

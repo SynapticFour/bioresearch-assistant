@@ -21,8 +21,13 @@ def broker_authorize_url(
     nonce: str,
     challenge: str,
     login_hint: str | None = None,
+    prompt: str | None = None,
 ) -> str:
-    """Public broker URL the browser opens. ``return_url`` is the public callback."""
+    """Public broker URL the browser opens. ``return_url`` is the public callback.
+
+    ``prompt="none"`` asks for a silent sign-in: an existing IdP session signs
+    the user in, otherwise the broker answers ``error=login_required``.
+    """
     params = {
         "return_url": return_url,
         "response_mode": "query",
@@ -34,7 +39,23 @@ def broker_authorize_url(
     hint = (login_hint or "").strip()
     if hint:
         params["login_hint"] = hint
+    if prompt in ("none", "login"):
+        params["prompt"] = prompt
     return f"{broker_public.rstrip('/')}/login/keycloak?{urlencode(params)}"
+
+
+def broker_logout_url(*, broker_public: str, return_url: str, id_token: str | None) -> str:
+    """Broker logout: ends the IdP session, then returns to ``return_url``."""
+    params = {"return_url": return_url}
+    if id_token:
+        params["id_token_hint"] = id_token
+    return f"{broker_public.rstrip('/')}/logout?{urlencode(params)}"
+
+
+# Answers to prompt=none when there is no IdP session. Not a failure.
+SILENT_LOGIN_ERRORS = frozenset(
+    {"login_required", "interaction_required", "consent_required", "account_selection_required"}
+)
 
 
 async def exchange_broker_code(

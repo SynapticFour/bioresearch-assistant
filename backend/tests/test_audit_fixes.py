@@ -333,3 +333,50 @@ def test_phenopacket_hpo_conditions_sqlite_uses_contains() -> None:
 
     conditions = _phenopacket_hpo_conditions(["HP:0001250"], "sqlite")
     assert len(conditions) == 1
+
+
+def _sso_settings() -> MagicMock:
+    settings = MagicMock()
+    settings.auth_enabled = True
+    settings.jwt_secret = "j" * 32
+    settings.pseudonymization_encryption_key = "a" * 64
+    settings.frontend_base_url = "https://demo.example/bra"
+    settings.ferrum_broker_url = "https://broker.example"
+    return settings
+
+
+@pytest.mark.asyncio
+async def test_silent_sign_in_no_idp_session_lands_on_login(unauthed_client: AsyncClient) -> None:
+    """prompt=none answered with login_required: sign-in page, no error."""
+    from app.api.v1.endpoints import auth as auth_ep
+
+    with patch("app.api.v1.endpoints.auth.get_settings", return_value=_sso_settings()):
+        state = auth_ep._sign_oauth_state("broker")
+        resp = await unauthed_client.get(
+            "/api/v1/auth/callback",
+            params={"error": "login_required", "state": state},
+            cookies={auth_ep._OAUTH_STATE_COOKIE: state},
+            follow_redirects=False,
+        )
+    assert resp.status_code == 302
+    assert resp.headers["location"] == "https://demo.example/bra/login?sso=0"
+
+
+@pytest.mark.asyncio
+async def test_callback_error_still_needs_state(unauthed_client: AsyncClient) -> None:
+    with patch("app.api.v1.endpoints.auth.get_settings", return_value=_sso_settings()):
+        resp = await unauthed_client.get(
+            "/api/v1/auth/callback",
+            params={"error": "login_required", "state": "forged"},
+            follow_redirects=False,
+        )
+    assert resp.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_login_rejects_unknown_prompt(unauthed_client: AsyncClient) -> None:
+    with patch("app.api.v1.endpoints.auth.get_settings", return_value=_sso_settings()):
+        resp = await unauthed_client.get(
+            "/api/v1/auth/login", params={"prompt": "consent"}, follow_redirects=False
+        )
+    assert resp.status_code == 400
