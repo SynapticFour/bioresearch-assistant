@@ -17,6 +17,7 @@ from app.api.v1.endpoints import drs as drs_ep
 from app.api.v1.endpoints import wes as wes_ep
 from app.api.v1.router import api_router
 from app.core.config import get_settings
+from app.core.deprecation import deprecation_headers
 from app.core.limiter import limiter
 from app.core.profile import is_demo_profile
 from app.services.ferrum_backend import maybe_proxy_ferrum
@@ -171,9 +172,10 @@ def create_application() -> FastAPI:
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
         proxied = await maybe_proxy_ferrum(request)
-        if proxied is not None:
-            return proxied
-        return await call_next(request)
+        response = proxied if proxied is not None else await call_next(request)
+        for key, value in deprecation_headers(request.method, request.url.path).items():
+            response.headers[key] = value
+        return response
 
     @app.exception_handler(Exception)
     async def global_exception_handler(
@@ -193,7 +195,10 @@ def create_application() -> FastAPI:
 
     app.include_router(api_router)
     app.include_router(wes_ep.router, prefix="/ga4gh/wes/v1")
+    # Deprecated old places first: the spec route /objects/{id:path} would match them.
+    app.include_router(drs_ep.legacy_router, prefix="/ga4gh/drs/v1")
     app.include_router(drs_ep.router, prefix="/ga4gh/drs/v1")
+    app.include_router(drs_ep.ext_router, prefix="/api/v1/drs")
 
     @app.get("/")
     async def root() -> dict[str, str | None]:

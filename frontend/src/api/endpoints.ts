@@ -17,6 +17,8 @@ import type {
 const API_V1 = "/api/v1";
 const WES_PREFIX = "/ga4gh/wes/v1";
 const DRS_PREFIX = "/ga4gh/drs/v1";
+// Catalog, upload and byte stream are not DRS spec endpoints (Ferrum ADR-042 layout).
+const DRS_API_PREFIX = "/api/v1/drs";
 
 // ----- Literature (Phase 1 – endpoints may be added later) -----
 
@@ -455,7 +457,7 @@ export interface DrsObjectSummary {
 
 export const drs = {
   async listObjects(): Promise<DrsObjectSummary[]> {
-    const { data } = await apiClient.get<unknown>(`${DRS_PREFIX}/objects`);
+    const { data } = await apiClient.get<unknown>(`${DRS_API_PREFIX}/objects`);
     return drsObjectList<DrsObjectSummary>(data);
   },
   async getObject(objectId: string): Promise<DRSObject> {
@@ -465,8 +467,10 @@ export const drs = {
     return data;
   },
   async registerObject(form: FormData): Promise<DRSObject> {
+    // A file goes to ingest/file (as on Ferrum); a server path to BRA's ingest/path.
+    const path = form.has("file") ? "ingest/file" : "ingest/path";
     const { data } = await apiClient.post<DRSObject>(
-      `${DRS_PREFIX}/objects`,
+      `${DRS_API_PREFIX}/${path}`,
       form,
       { headers: { "Content-Type": "multipart/form-data" } }
     );

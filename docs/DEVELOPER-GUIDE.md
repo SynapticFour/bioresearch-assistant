@@ -515,30 +515,36 @@ curl -s "http://localhost:8000/ga4gh/drs/v1/service-info"
 
 ---
 
-#### GET /ga4gh/drs/v1/objects
+#### Wo welche DRS-Endpunkte liegen
 
-Alle DRS-Objekte.
-
-```bash
-curl -s "http://localhost:8000/ga4gh/drs/v1/objects" -H "Authorization: Bearer <token>"
-```
-
-Response: `{"objects": [{"id": "...", "name": "...", "size": 1234, ...}]}`.
+BRA folgt derselben Aufteilung wie Ferrum (Ferrum ADR-042). Unter `/ga4gh/drs/v1` steht nur, was die DRS-Spezifikation definiert (`service-info`, `GET /objects/{id}`, `GET /objects/{id}/access/{access_id}`). Katalog, Upload, Byte-Stream und Metadaten-Extraktion liegen unter `/api/v1/drs`, mit denselben Pfaden und Antworten wie bei Ferrum, wo Ferrum sie hat. Die alten Orte unter `/ga4gh/drs/v1` antworten bis zum nächsten Release weiter, mit `Deprecation`, `Sunset` und `Link: rel="successor-version"`.
 
 ---
 
-#### POST /ga4gh/drs/v1/objects
+#### GET /api/v1/drs/objects
 
-Objekt registrieren (Upload oder Pfad). Form: name, file (oder path/server_path), description.
+Alle sichtbaren DRS-Objekte als Array von DRS-Objekten (wie Ferrum).
 
 ```bash
-curl -s -X POST "http://localhost:8000/ga4gh/drs/v1/objects" \
+curl -s "http://localhost:8000/api/v1/drs/objects" -H "Authorization: Bearer <token>"
+```
+
+---
+
+#### POST /api/v1/drs/ingest/file
+
+Datei hochladen (wie Ferrum). Form: `file`, optional `name`. Die Datei wird beim Empfang auf Platte geschrieben; der Speicherbedarf hängt nicht von der Dateigröße ab. Antwort: DRS-Objekt mit SHA-256- und MD5-Prüfsumme.
+
+```bash
+curl -s -X POST "http://localhost:8000/api/v1/drs/ingest/file" \
   -H "Authorization: Bearer <token>" \
   -F "name=myfile.fasta" \
   -F "file=@/path/to/myfile.fasta"
 ```
 
-Response: DRS-Objekt (id, name, size, access_methods, …).
+#### POST /api/v1/drs/ingest/path
+
+Eine Datei registrieren, die schon im DRS-Speicher liegt (nur BRA). Form: `name`, `path` (relativ) oder `server_path` (absolut, unter dem DRS-Speicher).
 
 ---
 
@@ -552,12 +558,12 @@ curl -s "http://localhost:8000/ga4gh/drs/v1/objects/myfile.fasta" -H "Authorizat
 
 ---
 
-#### GET /ga4gh/drs/v1/objects/{object_id}/stream
+#### GET /api/v1/drs/objects/{object_id}/stream
 
-Datei streamen (Download).
+Datei streamen (Download, `Range` wird unterstützt). Diese URL steht auch in `access_methods` des DRS-Objekts.
 
 ```bash
-curl -s -o downloaded.fasta "http://localhost:8000/ga4gh/drs/v1/objects/myfile.fasta/stream" -H "Authorization: Bearer <token>"
+curl -s -o downloaded.fasta "http://localhost:8000/api/v1/drs/objects/myfile.fasta/stream" -H "Authorization: Bearer <token>"
 ```
 
 ---

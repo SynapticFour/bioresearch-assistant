@@ -11,7 +11,7 @@ In diesem Repo sind (mindestens) folgende GA4GH-relevanten Bereiche implementier
 1. **GA4GH DRS v1 (Data Repository Service)**
    - Basis-Path: `/ga4gh/drs/v1`
    - Implementiert in: `backend/app/api/v1/endpoints/drs.py`
-   - Typische Operationen: `GET /service-info`, `GET/POST /objects`, `GET /objects/{object_id}/access/{access_id}`, `GET /objects/{object_id}/stream`
+   - DRS-Spezifikation unter `/ga4gh/drs/v1`: `GET /service-info`, `GET /objects/{object_id}`, `GET /objects/{object_id}/access/{access_id}`. Katalog, Upload und Stream sind BRA-API unter `/api/v1/drs` (wie Ferrum, ADR-042): `GET /objects`, `POST /ingest/file`, `GET /objects/{object_id}/stream`
 
 2. **GA4GH WES v1 (Workflow Execution Service)**
    - Basis-Path: `/ga4gh/wes/v1`

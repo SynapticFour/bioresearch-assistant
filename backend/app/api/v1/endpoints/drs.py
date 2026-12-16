@@ -1,6 +1,16 @@
 """GA4GH Data Repository Service (DRS) v1.3 API endpoints.
 
 Reference: https://ga4gh.github.io/data-repository-service-schemas/
+
+Same layout as Ferrum (Ferrum ADR-042), so clients see one DRS API whether BRA runs
+alone or in front of Ferrum:
+
+- ``router`` (``/ga4gh/drs/v1``): only what the DRS specification defines.
+- ``ext_router`` (``/api/v1/drs``): catalog, upload, byte stream, metadata extraction.
+  Upload and list match Ferrum's ``/api/v1/drs/ingest/file`` and ``/api/v1/drs/objects``.
+- ``legacy_router`` (``/ga4gh/drs/v1``): the old places of those endpoints, kept for one
+  release as deprecated aliases (``Deprecation``/``Sunset``/``Link`` headers, see
+  ``app.services.ferrum_backend.deprecation_headers``).
 """
 
 import logging
@@ -31,17 +41,16 @@ from app.schemas.drs import (
     DrsServiceInfo,
 )
 from app.services.drs_service import (
+    UploadTooLarge,
     _safe_object_id,
     get_access_url,
     get_object,
     get_service_info,
     object_allowed_for_user,
+    register_object_stream,
 )
 from app.services.drs_service import (
     list_objects as service_list_objects,
-)
-from app.services.drs_service import (
-    register_object as service_register_object,
 )
 from app.services.drs_service import (
     register_object_from_path as service_register_from_path,
@@ -52,6 +61,8 @@ from app.services.metadata_service import MetadataService
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["DRS"])
+ext_router = APIRouter(tags=["DRS (BRA API)"])
+legacy_router = APIRouter(tags=["DRS (deprecated paths)"])
 
 
 @router.get("/service-info", response_model=DrsServiceInfo, status_code=status.HTTP_200_OK)
@@ -60,7 +71,7 @@ async def drs_service_info() -> DrsServiceInfo:
     return get_service_info(object_count=None, total_size=None)
 
 
-@router.get(
+@legacy_router.get(
     "/objects",
     response_model=DrsObjectListResponse,
     status_code=status.HTTP_200_OK,
@@ -117,7 +128,33 @@ def _log_drs_event(
     )
 
 
-@router.post(
+async def _upload_chunks(file: UploadFile, size: int = 1 << 20) -> AsyncIterator[bytes]:
+    while chunk := await file.read(size):
+        yield chunk
+
+
+async def _store_upload(name: str, file: UploadFile, current_user: dict) -> str:
+    """Stream an upload into DRS storage (memory use independent of file size)."""
+    try:
+        return await register_object_stream(
+            name,
+            _upload_chunks(file),
+            max_bytes=MAX_DRS_UPLOAD_SIZE,
+            current_user=current_user,
+        )
+    except UploadTooLarge as e:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=(
+                f"Datei zu groß. Maximum: {MAX_DRS_UPLOAD_SIZE // 1024 // 1024}MB. "
+                "Für größere Dateien Server-Pfad angeben."
+            ),
+        ) from e
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+
+
+@legacy_router.post(
     "/objects",
     response_model=DrsObject,
     response_model_exclude_none=True,
@@ -145,22 +182,7 @@ async def register_drs_object(
         filename = (name or file.filename or "upload").strip()
         if filename in (".", ".."):
             filename = "upload"
-        content = await file.read()
-        if len(content) > MAX_DRS_UPLOAD_SIZE:
-            raise HTTPException(
-                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                detail=(
-                    f"Datei zu groß ({len(content) // 1024 // 1024}MB). "
-                    "Maximum: 500MB. Für größere Dateien Server-Pfad angeben."
-                ),
-            )
-        try:
-            object_id = service_register_object(filename, content, current_user=current_user)
-        except ValueError as e:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=str(e),
-            ) from e
+        object_id = await _store_upload(filename, file, current_user)
     elif server_path and server_path.strip():
         resolved = Path(server_path.strip()).resolve()
         if not resolved.exists():
@@ -215,7 +237,7 @@ async def register_drs_object(
     return obj
 
 
-@router.post(
+@legacy_router.post(
     "/objects/extract-metadata",
     status_code=status.HTTP_200_OK,
     summary="Datei-Metadaten extrahieren",
@@ -283,7 +305,7 @@ async def get_drs_access(
     return access
 
 
-@router.get(
+@legacy_router.get(
     "/objects/{object_id:path}/stream",
     status_code=status.HTTP_200_OK,
     response_model=None,
@@ -385,3 +407,92 @@ async def get_drs_object(
         )
     _log_drs_event("get_object", object_id=object_id, request=request)
     return obj
+
+
+# ----- BRA API under /api/v1/drs (same paths and shapes as Ferrum where Ferrum has them) -----
+
+
+@ext_router.get(
+    "/objects",
+    response_model=list[DrsObject],
+    response_model_exclude_none=True,
+    summary="List DRS objects (as Ferrum GET /api/v1/drs/objects: an array of DRS objects)",
+)
+async def list_objects_v1(
+    current_user: dict = Depends(get_current_user),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
+) -> list[DrsObject]:
+    raw = service_list_objects(current_user=current_user, skip=skip, limit=limit)
+    out = []
+    for item in raw:
+        obj = get_object(item["id"], current_user=current_user)
+        if obj is not None:
+            out.append(obj)
+    return out
+
+
+@ext_router.post(
+    "/ingest/file",
+    response_model=DrsObject,
+    response_model_exclude_none=True,
+    status_code=status.HTTP_200_OK,
+    summary="Upload a file (as Ferrum POST /api/v1/drs/ingest/file: form fields file and name)",
+)
+async def ingest_file_v1(
+    file: UploadFile = File(...),
+    name: str | None = Form(default=None),
+    current_user: dict = Depends(get_current_user),
+) -> DrsObject:
+    filename = (name or file.filename or "upload").strip()
+    if filename in (".", ".."):
+        filename = "upload"
+    object_id = await _store_upload(filename, file, current_user)
+    obj = get_object(object_id, current_user=current_user)
+    if obj is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Object registered but metadata could not be read",
+        )
+    return obj
+
+
+@ext_router.post(
+    "/ingest/path",
+    response_model=DrsObject,
+    response_model_exclude_none=True,
+    summary="Register a file already in DRS storage (BRA only; Ferrum has no equivalent)",
+)
+async def ingest_path_v1(
+    name: str = Form("registered"),
+    path: str | None = Form(default=None),
+    server_path: str | None = Form(default=None),
+    current_user: dict = Depends(get_current_user),
+) -> DrsObject:
+    if not (path or server_path):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="path oder server_path angeben"
+        )
+    return await register_drs_object(
+        name=name,
+        file=None,
+        path=path,
+        server_path=server_path,
+        description=None,
+        current_user=current_user,
+    )
+
+
+ext_router.add_api_route(
+    "/objects/extract-metadata",
+    extract_file_metadata,
+    methods=["POST"],
+    summary="Extract FASTA/VCF header metadata (BRA only)",
+)
+ext_router.add_api_route(
+    "/objects/{object_id:path}/stream",
+    stream_drs_object,
+    methods=["GET"],
+    response_model=None,
+    summary="Object bytes (as Ferrum GET /api/v1/drs/objects/{id}/stream; Range supported)",
+)
