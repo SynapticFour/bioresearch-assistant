@@ -36,6 +36,7 @@ export default function FAIRExportPage() {
   const [compliance, setCompliance] = useState<FAIRComplianceReport | null>(null);
   const [authorsText, setAuthorsText] = useState("");
   const [keywordsText, setKeywordsText] = useState("");
+  const [zenodoToken, setZenodoToken] = useState("");
 
   const previewMutation = useMutation({
     mutationFn: () => fairExportApi.preview(options),
@@ -301,6 +302,19 @@ export default function FAIRExportPage() {
               )}
             </div>
           )}
+          <div className="mb-3">
+            <label htmlFor="zenodo_token" className="mb-1 block text-sm text-slate-700">
+              Eigener Zenodo-Token (nur für den Upload, wird nicht gespeichert)
+            </label>
+            <input
+              id="zenodo_token"
+              type="password"
+              autoComplete="off"
+              value={zenodoToken}
+              onChange={(e: ChangeEvent<HTMLInputElement>) => setZenodoToken(e.target.value)}
+              className="w-full max-w-md rounded border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
           <div className="flex flex-wrap gap-2">
             <Button
               onClick={() => downloadMutation.mutate()}
@@ -318,9 +332,9 @@ export default function FAIRExportPage() {
             <Button
               variant="outline"
               onClick={() =>
-                fairExportApi.zenodo(options).then(
+                fairExportApi.zenodo(options, zenodoToken.trim() || undefined).then(
                   (res) => showSuccess(res.message ?? "Zenodo Upload gestartet"),
-                  () => showError("Zenodo Upload fehlgeschlagen (ZENODO_TOKEN konfigurieren?)")
+                  () => showError("Zenodo Upload fehlgeschlagen (eigenen Zenodo-Token angeben?)")
                 )
               }
             >

@@ -5,7 +5,7 @@ from io import BytesIO
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -20,6 +20,7 @@ from app.models.notebook import Notebook
 from app.models.paper import Paper
 from app.models.patient_record import PatientRecordModel
 from app.schemas.fair_export import FAIRComplianceReport, FAIRExportOptions
+from app.services.auth_service import extract_roles
 from app.services.fair_export_service import FAIRExportService
 
 logger = logging.getLogger(__name__)
@@ -31,10 +32,29 @@ ALLOWED_ZENODO_HOSTS = frozenset({"zenodo.org", "sandbox.zenodo.org"})
 
 
 class ZenodoUploadRequest(BaseModel):
-    """Body for POST /fair-export/zenodo: options + token override."""
+    """Body for POST /fair-export/zenodo.
 
-    zenodo_token: str | None = Field(default=None, description="Override env ZENODO_TOKEN")
+    The caller's own Zenodo token goes in the ``X-Zenodo-Token`` header (``zenodo_token``
+    in the body is still read). ``ZENODO_TOKEN`` from the environment is the operator's
+    account and is used only for admins.
+    """
+
+    zenodo_token: str | None = Field(
+        default=None, description="Deprecated: send the X-Zenodo-Token header instead"
+    )
     options: FAIRExportOptions
+
+
+def _zenodo_token_for(
+    current_user: dict, header_token: str | None, body_token: str | None
+) -> str | None:
+    """The caller's own token, or the operator token for admins only."""
+    own = (header_token or body_token or "").strip()
+    if own:
+        return own
+    if "admin" in extract_roles(current_user):
+        return (get_settings().zenodo_token or "").strip() or None
+    return None
 
 
 @router.post("/preview", status_code=status.HTTP_200_OK)
@@ -116,15 +136,16 @@ async def fair_export_zenodo(
     body: ZenodoUploadRequest,
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user),
+    x_zenodo_token: str | None = Header(default=None),
 ) -> dict:
-    """Upload FAIR package to Zenodo (optional; requires ZENODO_TOKEN in .env or in body)."""
-    settings = get_settings()
-    token = body.zenodo_token or settings.zenodo_token
-    if not token or not token.strip():
+    """Upload a FAIR package to Zenodo with the caller's own token."""
+    token = _zenodo_token_for(current_user, x_zenodo_token, body.zenodo_token)
+    if not token:
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Zenodo upload not configured. Set ZENODO_TOKEN in .env or pass zenodo_token.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Zenodo-Token fehlt: eigenen Token im Header X-Zenodo-Token mitsenden.",
         )
+    auth = {"Authorization": f"Bearer {token}"}
     logger.info(
         "Zenodo upload started for user=%s",
         current_user.get("sub", "dev"),
@@ -140,7 +161,7 @@ async def fair_export_zenodo(
         async with httpx.AsyncClient(timeout=30.0) as client:
             r = await client.post(
                 "https://zenodo.org/api/deposit/depositions",
-                params={"access_token": token.strip()},
+                headers=auth,
                 json={},
             )
             r.raise_for_status()
@@ -164,14 +185,14 @@ async def fair_export_zenodo(
             filename = f"{safe_title}.zip"
             up = await client.put(
                 f"{upload_url}/{filename}",
-                params={"access_token": token.strip()},
+                headers=auth,
                 content=zip_bytes,
             )
             up.raise_for_status()
             metadata = await service.generate_datacite_metadata(body.options)
             patch = await client.patch(
                 f"https://zenodo.org/api/deposit/depositions/{dep_id}",
-                params={"access_token": token.strip()},
+                headers=auth,
                 json={"metadata": metadata},
             )
             patch.raise_for_status()
@@ -182,13 +203,15 @@ async def fair_export_zenodo(
                 "message": "Upload successful. Publish from Zenodo dashboard to get DOI.",
             }
     except httpx.HTTPStatusError as e:
-        logger.warning("Zenodo API error: %s %s", e.response.status_code, e.response.text)
+        code = e.response.status_code
+        logger.warning("Zenodo API error: %s %s", code, e.response.text[:500])
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Zenodo API error: {e.response.text}",
+            detail=f"Zenodo API error: HTTP {code}",
         ) from e
     except httpx.RequestError as e:
+        logger.warning("Zenodo request failed: %s", type(e).__name__)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Zenodo request failed: {e}",
+            detail="Zenodo request failed",
         ) from e

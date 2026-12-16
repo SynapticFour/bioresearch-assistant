@@ -41,6 +41,7 @@ from app.schemas.drs import (
     DrsServiceInfo,
 )
 from app.services.drs_service import (
+    ObjectOwnedByOther,
     UploadTooLarge,
     _safe_object_id,
     get_access_url,
@@ -133,6 +134,25 @@ async def _upload_chunks(file: UploadFile, size: int = 1 << 20) -> AsyncIterator
         yield chunk
 
 
+async def _read_capped(file: UploadFile, cap: int) -> bytes | None:
+    """Read an upload in pieces; None as soon as it passes ``cap`` (rest not read)."""
+    parts: list[bytes] = []
+    total = 0
+    async for chunk in _upload_chunks(file):
+        total += len(chunk)
+        if total > cap:
+            return None
+        parts.append(chunk)
+    return b"".join(parts)
+
+
+def _id_taken() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="Objekt-ID ist bereits vergeben. Bitte einen anderen Namen wählen.",
+    )
+
+
 async def _store_upload(name: str, file: UploadFile, current_user: dict) -> str:
     """Stream an upload into DRS storage (memory use independent of file size)."""
     try:
@@ -142,6 +162,8 @@ async def _store_upload(name: str, file: UploadFile, current_user: dict) -> str:
             max_bytes=MAX_DRS_UPLOAD_SIZE,
             current_user=current_user,
         )
+    except ObjectOwnedByOther as e:
+        raise _id_taken() from e
     except UploadTooLarge as e:
         raise HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
@@ -210,6 +232,8 @@ async def register_drs_object(
             )
         try:
             object_id = service_register_from_path(object_id, current_user=current_user)
+        except ObjectOwnedByOther as e:
+            raise _id_taken() from e
         except ValueError as e:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -218,6 +242,8 @@ async def register_drs_object(
     elif path:
         try:
             object_id = service_register_from_path(path.strip(), current_user=current_user)
+        except ObjectOwnedByOther as e:
+            raise _id_taken() from e
         except ValueError as e:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -252,8 +278,8 @@ async def extract_file_metadata(
     Registered before ``/objects/{object_id:path}`` so ``extract-metadata`` is not
     interpreted as an object id (GA4GH clients may use path-style object ids).
     """
-    content = await file.read()
-    if len(content) > MAX_EXTRACT_METADATA_SIZE:
+    content = await _read_capped(file, MAX_EXTRACT_METADATA_SIZE)
+    if content is None:
         raise HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail="Datei zu groß (max. 50 MB für Metadaten-Extraktion)",

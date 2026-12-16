@@ -143,16 +143,27 @@ class AuthService:
             logger.warning("visa issuer JWKS fetch failed for %s: %s", issuer, e)
             return None
 
+    def _broker_issuers(self) -> set[str]:
+        """Issuers whose keys are the broker JWKS (OIDC issuer and the Ferrum broker)."""
+        out = {self.settings.oidc_issuer or "", self.settings.ferrum_broker_url or ""}
+        return {i.strip().rstrip("/") for i in out if i and i.strip()}
+
+    def trusted_visa_issuers(self) -> set[str]:
+        """Visa issuers this install accepts: broker issuers plus ``GA4GH_VISA_ISSUERS``."""
+        return self._broker_issuers() | set(self.settings.ga4gh_visa_issuers)
+
     async def verify_visa_jwt(self, visa_jwt: str) -> dict[str, Any] | None:
         """Verify one nested GA4GH visa JWT (same job Ferrum does on DRS/WES).
 
-        Broker JWKS first, then the visa ``iss`` discovery document. Failed
-        signatures are dropped, not trusted as claims.
+        The visa's ``iss`` must be a trusted issuer (OIDC issuer, Ferrum broker or
+        ``GA4GH_VISA_ISSUERS``) before any key is fetched; the signature is checked
+        with that issuer's keys and ``iss`` is verified. Anything else is dropped.
         """
         if visa_jwt.count(".") != 2:
             return None
         try:
             header = jwt.get_unverified_header(visa_jwt)
+            unverified = jwt.decode(visa_jwt, options={"verify_signature": False})
         except InvalidTokenError:
             return None
         alg = header.get("alg")
@@ -160,15 +171,23 @@ class AuthService:
             logger.warning("dropping visa JWT with alg=%s", alg)
             return None
 
-        unverified = jwt.decode(visa_jwt, options={"verify_signature": False})
-        jwks_candidates: list[dict[str, Any]] = []
-        try:
-            jwks_candidates.append(await self.get_jwks())
-        except (ValueError, httpx.HTTPError) as e:
-            logger.debug("broker JWKS unavailable for visa verify: %s", e)
         iss = unverified.get("iss")
-        if isinstance(iss, str) and iss:
-            extra = await self._jwks_for_issuer(iss)
+        if not isinstance(iss, str) or not iss.strip():
+            logger.warning("dropping visa JWT without iss")
+            return None
+        iss_norm = iss.strip().rstrip("/")
+        if iss_norm not in self.trusted_visa_issuers():
+            logger.warning("dropping visa JWT from untrusted issuer %s", iss_norm)
+            return None
+
+        jwks_candidates: list[dict[str, Any]] = []
+        if iss_norm in self._broker_issuers():
+            try:
+                jwks_candidates.append(await self.get_jwks())
+            except (ValueError, httpx.HTTPError) as e:
+                logger.debug("broker JWKS unavailable for visa verify: %s", e)
+        else:
+            extra = await self._jwks_for_issuer(iss_norm)
             if extra is not None:
                 jwks_candidates.append(extra)
 
@@ -179,7 +198,8 @@ class AuthService:
                     visa_jwt,
                     key,
                     algorithms=["RS256", "ES256"],
-                    options={"verify_aud": False, "verify_iss": False},
+                    issuer=iss,
+                    options={"verify_aud": False, "verify_iss": True},
                 )
                 visa = claims.get("ga4gh_visa_v1")
                 return visa if isinstance(visa, dict) else None

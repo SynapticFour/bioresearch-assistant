@@ -10,7 +10,7 @@ RUN pip install --no-cache-dir -r requirements-demo.txt
 COPY app ./app
 COPY docker-entrypoint-demo.sh /entrypoint.sh
 RUN chmod 755 /entrypoint.sh
-ARG APP_VERSION=0.2.0
+ARG APP_VERSION=0.2.16
 ENV APP_VERSION=${APP_VERSION} \
     BRA_PROFILE=demo \
     DEPLOYMENT=demo \

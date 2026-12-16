@@ -817,7 +817,12 @@ export const fairExport = {
       doi?: string;
       record_url?: string;
       message: string;
-    }>(`${API_V1}/fair-export/zenodo`, { options, zenodo_token: zenodoToken });
+    }>(
+      `${API_V1}/fair-export/zenodo`,
+      { options },
+      // The caller's own Zenodo token; the server's ZENODO_TOKEN is for admins only.
+      zenodoToken ? { headers: { "X-Zenodo-Token": zenodoToken } } : undefined
+    );
     return data;
   },
 };

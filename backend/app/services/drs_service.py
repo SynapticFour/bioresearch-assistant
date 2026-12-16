@@ -128,17 +128,49 @@ def _acl_entry(object_id: str) -> dict[str, Any]:
     return raw if isinstance(raw, dict) else {}
 
 
-def object_allowed_for_user(object_id: str, current_user: dict[str, Any] | None) -> bool:
-    """True if isolation scope may see this object. Legacy (no ACL) hidden unless open."""
+def object_allowed_for_user(
+    object_id: str,
+    current_user: dict[str, Any] | None,
+    *,
+    acl: dict[str, Any] | None = None,
+) -> bool:
+    """True if isolation scope may see this object. Legacy (no ACL) hidden unless open.
+
+    ``acl`` is a snapshot from ``_load_acl()``; listing passes one so the ACL file is
+    read once per request, not once per object.
+    """
     if current_user is None:
         return current_isolation_mode() == "open"
     scope = get_scope_filter(current_user)
     if not scope:
         return True
-    entry = _acl_entry(object_id)
+    if acl is None:
+        entry = _acl_entry(object_id)
+    else:
+        raw = acl.get(object_id) or {}
+        entry = raw if isinstance(raw, dict) else {}
     if not entry:
         return False
     return object_visible_to_scope(entry.get("user_id"), entry.get("team_id"), scope)
+
+
+class ObjectOwnedByOther(PermissionError):
+    """The object id is taken by an object the caller may not see."""
+
+
+def _check_may_write(object_id: str, path: Path, current_user: dict[str, Any] | None) -> None:
+    """Refuse to replace or claim an object that belongs to someone else.
+
+    Object ids are file names, so two callers uploading ``cohort.vcf`` would otherwise
+    share one file: the second write would replace the bytes and take over the ACL
+    entry. A caller may write an id that is free or that they can already see. Call
+    with ``_acl_lock`` held so the check and the write are one step.
+    """
+    if not path.exists() and object_id not in _load_acl():
+        return
+    if object_allowed_for_user(object_id, current_user, acl=_load_acl()):
+        return
+    raise ObjectOwnedByOther(f"object id {object_id!r} is already in use")
 
 
 def drs_api_origin() -> str:
@@ -194,7 +226,7 @@ def get_service_info(
             name="Synaptic Four",
             url="https://www.synapticfour.com",
         ),
-        version="0.2.0",
+        version=get_settings().version,
         description="GA4GH DRS v1.3 for on-premise data objects (file-backed).",
         drs=DrsServiceStats(
             maxBulkRequestLength=1,
@@ -214,6 +246,8 @@ def list_objects(
     if not root.is_dir():
         return []
     result: list[dict] = []
+    with _acl_lock:
+        acl = _load_acl()
     for path in root.rglob("*"):
         if not path.is_file():
             continue
@@ -224,7 +258,7 @@ def list_objects(
             object_id = str(rel).replace("\\", "/")
             if ".." in object_id or not object_id:
                 continue
-            if not object_allowed_for_user(object_id, current_user):
+            if not object_allowed_for_user(object_id, current_user, acl=acl):
                 continue
             stat = path.stat()
             created_time = datetime.fromtimestamp(stat.st_mtime, tz=UTC).strftime(
@@ -340,20 +374,34 @@ def register_object(
     root = Path(get_settings().drs_storage_path).resolve()
     root.mkdir(parents=True, exist_ok=True)
     path = root / safe
-    path.write_bytes(content)
     md5 = hashlib.md5(content, usedforsecurity=False).hexdigest()
-    if current_user:
-        scope_vals = get_scope_values(current_user)
-    else:
-        scope_vals = {"user_id": None, "team_id": None}
+    sha256 = hashlib.sha256(content).hexdigest()
+    with _acl_lock:
+        _check_may_write(safe, path, current_user)
+        path.write_bytes(content)
+    _record_owner(safe, current_user, md5=md5, sha256=sha256, size=len(content))
+    return safe
+
+
+def _record_owner(
+    object_id: str,
+    current_user: dict[str, Any] | None,
+    *,
+    md5: str,
+    size: int,
+    sha256: str | None = None,
+) -> None:
+    scope_vals = (
+        get_scope_values(current_user) if current_user else {"user_id": None, "team_id": None}
+    )
     _record_acl(
-        safe,
+        object_id,
         user_id=scope_vals.get("user_id"),
         team_id=scope_vals.get("team_id"),
         md5=md5,
-        size=len(content),
+        sha256=sha256,
+        size=size,
     )
-    return safe
 
 
 class UploadTooLarge(ValueError):
@@ -378,6 +426,10 @@ async def register_object_stream(
         raise ValueError("Invalid or empty file name")
     root = Path(get_settings().drs_storage_path).resolve()
     root.mkdir(parents=True, exist_ok=True)
+    target = root / safe
+    with _acl_lock:
+        # Early answer before the bytes arrive; checked again before the rename.
+        _check_may_write(safe, target, current_user)
     md5 = hashlib.md5(usedforsecurity=False)
     sha256 = hashlib.sha256()
     size = 0
@@ -391,21 +443,13 @@ async def register_object_stream(
                 md5.update(chunk)
                 sha256.update(chunk)
                 out.write(chunk)
-        os.replace(tmp_name, root / safe)
+        with _acl_lock:
+            _check_may_write(safe, target, current_user)
+            os.replace(tmp_name, target)
     except BaseException:
         Path(tmp_name).unlink(missing_ok=True)
         raise
-    scope_vals = (
-        get_scope_values(current_user) if current_user else {"user_id": None, "team_id": None}
-    )
-    _record_acl(
-        safe,
-        user_id=scope_vals.get("user_id"),
-        team_id=scope_vals.get("team_id"),
-        md5=md5.hexdigest(),
-        sha256=sha256.hexdigest(),
-        size=size,
-    )
+    _record_owner(safe, current_user, md5=md5.hexdigest(), sha256=sha256.hexdigest(), size=size)
     return safe
 
 
@@ -420,18 +464,13 @@ def register_object_from_path(
     object_id = str(path.relative_to(Path(get_settings().drs_storage_path).resolve())).replace(
         "\\", "/"
     )
+    with _acl_lock:
+        # A file another caller registered stays theirs; only unclaimed files can be claimed.
+        if object_id in _load_acl():
+            _check_may_write(object_id, path, current_user)
     md5 = _checksum_file(path, "md5")
-    if current_user:
-        scope_vals = get_scope_values(current_user)
-    else:
-        scope_vals = {"user_id": None, "team_id": None}
-    _record_acl(
-        object_id,
-        user_id=scope_vals.get("user_id"),
-        team_id=scope_vals.get("team_id"),
-        md5=md5,
-        size=path.stat().st_size,
-    )
+    sha256 = _checksum_file(path, "sha-256")
+    _record_owner(object_id, current_user, md5=md5, sha256=sha256, size=path.stat().st_size)
     return object_id
 
 

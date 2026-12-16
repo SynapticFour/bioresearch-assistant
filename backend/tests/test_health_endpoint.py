@@ -353,6 +353,6 @@ async def test_readiness_check_database_disconnected():
         data = resp.json()
         assert data["status"] == "not_ready"
         assert data["database"] == "disconnected"
-        assert "error" in data
+        assert "error" not in data  # details only in the log (unauthenticated probe)
     finally:
         app.dependency_overrides.pop(get_db, None)

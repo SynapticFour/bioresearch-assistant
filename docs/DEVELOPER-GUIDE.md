@@ -1001,7 +1001,7 @@ curl -s "http://localhost:8000/api/v1/gaia-x/self-description"
 
 #### GET /api/v1/gaia-x/compliance
 
-GAIA-X Compliance-Status (principles, standards, deployment_model, data_location, certification_status).
+GAIA-X-Ausrichtung dieser Installation (keine Zertifizierung). `data_location` und `principles.gdpr_alignment` stehen nur dort, wo der Betreiber sie mit `DATA_LOCATION` bzw. `GDPR_ALIGNMENT_DECLARED` angibt; sonst `null` bzw. `false`. `principles.data_sovereignty` ist `true`, wenn Fragetexte diesen Rechner nicht verlassen (dieselbe Prüfung wie `/api/v1/health`).
 
 ```bash
 curl -s "http://localhost:8000/api/v1/gaia-x/compliance"
@@ -1058,9 +1058,15 @@ Alle relevanten Umgebungsvariablen (`.env`) — aus `backend/app/core/config.py`
 | JWT_ALGORITHM | Algorithmus | `RS256` |
 | MICROSOFT_TENANT_ID | Azure AD Tenant (bei Microsoft Login) | `common` |
 | **FAIR Export** | | |
-| ZENODO_TOKEN | Zenodo API Token | optional |
+| ZENODO_TOKEN | Zenodo-Token des Betreibers; nur für Admins. Andere senden ihren eigenen Token im Header `X-Zenodo-Token` | optional |
 | **Isolation** | | |
 | ISOLATION_MODE | Sichtbarkeit der Daten | `user` \| `team` \| `open` |
+| GA4GH_VISA_ISSUERS | Weitere vertraute Visa-Aussteller (neben `OIDC_ISSUER` und Ferrum-Broker) | optional |
+| **Angaben zur Installation** | | |
+| DATA_LOCATION | Datenstandort, wie der Betreiber ihn angibt (z. B. `DE`) | leer = keine Angabe |
+| GDPR_ALIGNMENT_DECLARED | Betreiber erklärt DSGVO-Ausrichtung (keine Zertifizierung) | `false` |
+| **WES** | | |
+| WES_ALLOWED_WORKFLOW_HOSTS | Hosts für Remote-Workflows; Pflicht bei `WES_ALLOW_REMOTE_WORKFLOWS=1`, leer = keiner | leer |
 | **MII Export / Consent** | | |
 | MII_KDS_RELEASE | Ziel-Release für MII-KDS Profilset | `2026` |
 | MII_IG_PACKAGE_ID | IG-Package-ID für Validator/Metadaten | `de.medizininformatikinitiative.kerndatensatz.meta` |

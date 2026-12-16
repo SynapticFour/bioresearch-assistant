@@ -32,5 +32,6 @@ async def test_gaia_x_compliance_shows_ready(async_client):
     data = response.json()
     assert data["gaia_x_ready"] is False
     assert data["gaia_x_certified"] is False
-    assert data["principles"]["gdpr_alignment"] is True
-    assert data["principles"]["data_sovereignty"] is True
+    # Operator declarations only; nothing is claimed by default.
+    assert data["principles"]["gdpr_alignment"] is False
+    assert data["data_location"] is None
