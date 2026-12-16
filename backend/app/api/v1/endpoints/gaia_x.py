@@ -6,6 +6,8 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 
+from app.core.config import get_settings
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/gaia-x", tags=["GAIA-X"])
@@ -46,14 +48,24 @@ async def get_compliance_status() -> dict:
         Dieses JSON beschreibt technische und architektonische Ausrichtung
         an GAIA-X-Prinzipien. Es stellt **keine** formale Bestätigung von
         GAIA-X-Compliance oder einer Zertifizierung dar.
+
+    Angaben zur konkreten Installation kommen aus ihrer Konfiguration:
+    ``data_location`` nur mit ``DATA_LOCATION``, ``gdpr_alignment`` nur mit
+    ``GDPR_ALIGNMENT_DECLARED``, ``data_sovereignty`` nur, wenn Fragetexte diesen
+    Rechner nicht verlassen (dieselbe Prüfung wie ``/health``).
     """
+    from app.core.llm_choice import question_text_leaves_this_host, resolve_backend
+
+    settings = get_settings()
+    sovereign = not question_text_leaves_this_host(settings, resolve_backend(settings))
+    location = (settings.data_location or "").strip().upper() or None
     return {
         "gaia_x_ready": False,
         "gaia_x_certified": False,
-        "version": "0.2.0",
+        "version": settings.version,
         "principles": {
-            "data_sovereignty": True,
-            "gdpr_alignment": True,
+            "data_sovereignty": sovereign,
+            "gdpr_alignment": settings.gdpr_alignment_declared,
             "open_standards": True,
             "transparency": True,
             "portability": True,
@@ -65,7 +77,8 @@ async def get_compliance_status() -> dict:
             "GA4GH-Phenopackets-v2",
         ],
         "deployment_model": "on-premise",
-        "data_location": "DE",
+        "data_location": location,
+        "data_location_source": "operator" if location else None,
         "certification_status": "self-declared",
         "certification_note": (
             "GAIA-X Ready by Design — architectural alignment, "

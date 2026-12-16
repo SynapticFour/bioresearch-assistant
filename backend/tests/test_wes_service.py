@@ -134,7 +134,40 @@ def test_validate_workflow_url_accepts_http_descriptor_when_enabled(monkeypatch)
     from app.core.config import get_settings
 
     monkeypatch.setattr(get_settings(), "wes_allow_remote_workflows", True)
+    monkeypatch.setattr(get_settings(), "wes_allowed_workflow_hosts", ["example.org"])
     wes_service._validate_workflow_url("https://example.org/wf/main.nf")
+
+
+def test_validate_workflow_url_empty_host_list_allows_no_remote_host(monkeypatch) -> None:
+    """Remote workflows on, no hosts listed: nothing remote passes (not everything)."""
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "wes_allow_remote_workflows", True)
+    monkeypatch.setattr(get_settings(), "wes_allowed_workflow_hosts", [])
+    for url in (
+        "https://example.org/wf/main.nf",
+        "http://169.254.169.254/latest/meta-data/",
+        "https://evil.example/pipeline.nf",
+    ):
+        with pytest.raises(ValueError, match="not allowlisted"):
+            wes_service._validate_workflow_url(url)
+
+
+def test_validate_workflow_url_blocks_metadata_even_when_listed(monkeypatch) -> None:
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "wes_allow_remote_workflows", True)
+    monkeypatch.setattr(
+        get_settings(),
+        "wes_allowed_workflow_hosts",
+        ["169.254.169.254", "metadata.google.internal", "example.org"],
+    )
+    with pytest.raises(ValueError, match="metadata"):
+        wes_service._validate_workflow_url("http://169.254.169.254/latest/meta-data/")
+    with pytest.raises(ValueError, match="metadata"):
+        wes_service._validate_workflow_url("http://metadata.google.internal/x.nf")
+    with pytest.raises(ValueError, match="userinfo"):
+        wes_service._validate_workflow_url("https://u:p@example.org/main.nf")
 
 
 def test_validate_workflow_url_rejects_parent_segments_in_path() -> None:

@@ -116,8 +116,11 @@ def _extract_team_id(current_user: dict[str, Any]) -> str:
     1. GA4GH Passport AffiliationAndRole (consumed visa, not issued here)
     2. IdP groups from the operator claims-map (Keycloak / Entra / LS Login)
     3. OIDC organization claim (Azure AD tid, Keycloak organization)
-    4. Email domain (e.g. institute.example → domain:institute.example)
-    5. Fallback: user sub
+    4. Fallback: a team of one (``user:<sub>``)
+
+    The mail domain is not a team: every account at a large provider or university
+    would share rows. Without a visa, group or organization claim the caller keeps
+    their data to themselves until the IdP sends a team claim.
     """
     for visa in current_user.get("visas") or []:
         if isinstance(visa, dict) and visa.get("type") == "AffiliationAndRole":
@@ -136,10 +139,6 @@ def _extract_team_id(current_user: dict[str, Any]) -> str:
 
     if org := current_user.get("organization"):
         return f"org:{org}"
-
-    if email := current_user.get("email"):
-        domain = email.split("@")[-1]
-        return f"domain:{domain}"
 
     return f"user:{current_user.get('sub', 'unknown')}"
 

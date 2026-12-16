@@ -515,30 +515,36 @@ curl -s "http://localhost:8000/ga4gh/drs/v1/service-info"
 
 ---
 
-#### GET /ga4gh/drs/v1/objects
+#### Wo welche DRS-Endpunkte liegen
 
-Alle DRS-Objekte.
-
-```bash
-curl -s "http://localhost:8000/ga4gh/drs/v1/objects" -H "Authorization: Bearer <token>"
-```
-
-Response: `{"objects": [{"id": "...", "name": "...", "size": 1234, ...}]}`.
+BRA folgt derselben Aufteilung wie Ferrum (Ferrum ADR-042). Unter `/ga4gh/drs/v1` steht nur, was die DRS-Spezifikation definiert (`service-info`, `GET /objects/{id}`, `GET /objects/{id}/access/{access_id}`). Katalog, Upload, Byte-Stream und Metadaten-Extraktion liegen unter `/api/v1/drs`, mit denselben Pfaden und Antworten wie bei Ferrum, wo Ferrum sie hat. Die alten Orte unter `/ga4gh/drs/v1` antworten bis zum nächsten Release weiter, mit `Deprecation`, `Sunset` und `Link: rel="successor-version"`.
 
 ---
 
-#### POST /ga4gh/drs/v1/objects
+#### GET /api/v1/drs/objects
 
-Objekt registrieren (Upload oder Pfad). Form: name, file (oder path/server_path), description.
+Alle sichtbaren DRS-Objekte als Array von DRS-Objekten (wie Ferrum).
 
 ```bash
-curl -s -X POST "http://localhost:8000/ga4gh/drs/v1/objects" \
+curl -s "http://localhost:8000/api/v1/drs/objects" -H "Authorization: Bearer <token>"
+```
+
+---
+
+#### POST /api/v1/drs/ingest/file
+
+Datei hochladen (wie Ferrum). Form: `file`, optional `name`. Die Datei wird beim Empfang auf Platte geschrieben; der Speicherbedarf hängt nicht von der Dateigröße ab. Antwort: DRS-Objekt mit SHA-256- und MD5-Prüfsumme.
+
+```bash
+curl -s -X POST "http://localhost:8000/api/v1/drs/ingest/file" \
   -H "Authorization: Bearer <token>" \
   -F "name=myfile.fasta" \
   -F "file=@/path/to/myfile.fasta"
 ```
 
-Response: DRS-Objekt (id, name, size, access_methods, …).
+#### POST /api/v1/drs/ingest/path
+
+Eine Datei registrieren, die schon im DRS-Speicher liegt (nur BRA). Form: `name`, `path` (relativ) oder `server_path` (absolut, unter dem DRS-Speicher).
 
 ---
 
@@ -552,12 +558,12 @@ curl -s "http://localhost:8000/ga4gh/drs/v1/objects/myfile.fasta" -H "Authorizat
 
 ---
 
-#### GET /ga4gh/drs/v1/objects/{object_id}/stream
+#### GET /api/v1/drs/objects/{object_id}/stream
 
-Datei streamen (Download).
+Datei streamen (Download, `Range` wird unterstützt). Diese URL steht auch in `access_methods` des DRS-Objekts.
 
 ```bash
-curl -s -o downloaded.fasta "http://localhost:8000/ga4gh/drs/v1/objects/myfile.fasta/stream" -H "Authorization: Bearer <token>"
+curl -s -o downloaded.fasta "http://localhost:8000/api/v1/drs/objects/myfile.fasta/stream" -H "Authorization: Bearer <token>"
 ```
 
 ---
@@ -995,7 +1001,7 @@ curl -s "http://localhost:8000/api/v1/gaia-x/self-description"
 
 #### GET /api/v1/gaia-x/compliance
 
-GAIA-X Compliance-Status (principles, standards, deployment_model, data_location, certification_status).
+GAIA-X-Ausrichtung dieser Installation (keine Zertifizierung). `data_location` und `principles.gdpr_alignment` stehen nur dort, wo der Betreiber sie mit `DATA_LOCATION` bzw. `GDPR_ALIGNMENT_DECLARED` angibt; sonst `null` bzw. `false`. `principles.data_sovereignty` ist `true`, wenn Fragetexte diesen Rechner nicht verlassen (dieselbe Prüfung wie `/api/v1/health`).
 
 ```bash
 curl -s "http://localhost:8000/api/v1/gaia-x/compliance"
@@ -1052,9 +1058,15 @@ Alle relevanten Umgebungsvariablen (`.env`) — aus `backend/app/core/config.py`
 | JWT_ALGORITHM | Algorithmus | `RS256` |
 | MICROSOFT_TENANT_ID | Azure AD Tenant (bei Microsoft Login) | `common` |
 | **FAIR Export** | | |
-| ZENODO_TOKEN | Zenodo API Token | optional |
+| ZENODO_TOKEN | Zenodo-Token des Betreibers; nur für Admins. Andere senden ihren eigenen Token im Header `X-Zenodo-Token` | optional |
 | **Isolation** | | |
 | ISOLATION_MODE | Sichtbarkeit der Daten | `user` \| `team` \| `open` |
+| GA4GH_VISA_ISSUERS | Weitere vertraute Visa-Aussteller (neben `OIDC_ISSUER` und Ferrum-Broker) | optional |
+| **Angaben zur Installation** | | |
+| DATA_LOCATION | Datenstandort, wie der Betreiber ihn angibt (z. B. `DE`) | leer = keine Angabe |
+| GDPR_ALIGNMENT_DECLARED | Betreiber erklärt DSGVO-Ausrichtung (keine Zertifizierung) | `false` |
+| **WES** | | |
+| WES_ALLOWED_WORKFLOW_HOSTS | Hosts für Remote-Workflows; Pflicht bei `WES_ALLOW_REMOTE_WORKFLOWS=1`, leer = keiner | leer |
 | **MII Export / Consent** | | |
 | MII_KDS_RELEASE | Ziel-Release für MII-KDS Profilset | `2026` |
 | MII_IG_PACKAGE_ID | IG-Package-ID für Validator/Metadaten | `de.medizininformatikinitiative.kerndatensatz.meta` |

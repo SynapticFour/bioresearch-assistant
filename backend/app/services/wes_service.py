@@ -6,6 +6,7 @@ are captured into RunLog.run_log and RunLog.task_logs. BLAST runs as binary
 """
 
 import asyncio
+import ipaddress
 import logging
 import os
 import re
@@ -30,6 +31,7 @@ from app.core.isolation import (
 )
 from app.models.workflow_run import WorkflowRun
 from app.schemas.wes import Log, RunLog, RunRequest, RunStatus, RunSummary, State, TaskLog
+from app.services.service_registry import METADATA_HOSTS, restricted_address_kind
 
 logger = logging.getLogger(__name__)
 
@@ -126,9 +128,10 @@ def resolve_blast_database(name_or_path: str) -> str:
 def _validate_workflow_url(workflow_url: str) -> None:
     """Validate workflow URL against allowlist; remote http(s) is opt-in.
 
-    Remote ``http://`` / ``https://`` URLs require WES_ALLOW_REMOTE_WORKFLOWS=1
-    and must not contain ``..`` path segments. Optional host allowlist via
-    WES_ALLOWED_WORKFLOW_HOSTS.
+    Remote ``http://`` / ``https://`` URLs require WES_ALLOW_REMOTE_WORKFLOWS=1 and a
+    host listed in WES_ALLOWED_WORKFLOW_HOSTS (empty list = no remote host), and must
+    not contain ``..`` path segments or userinfo. Cloud metadata hosts and addresses
+    are refused even when listed.
     """
     if _is_helixtest_trs_workflow(workflow_url):
         if not _helixtest_stubs_enabled():
@@ -153,13 +156,25 @@ def _validate_workflow_url(workflow_url: str) -> None:
         if not settings.wes_allow_remote_workflows:
             raise ValueError(
                 "Remote http(s) workflow URLs are disabled. "
-                "Set WES_ALLOW_REMOTE_WORKFLOWS=1 "
-                "(and optionally WES_ALLOWED_WORKFLOW_HOSTS)."
+                "Set WES_ALLOW_REMOTE_WORKFLOWS=1 and list hosts in WES_ALLOWED_WORKFLOW_HOSTS."
             )
-        host = parsed.netloc.split("@")[-1].split(":")[0].lower()
-        allowed_hosts = settings.wes_allowed_workflow_hosts
-        if allowed_hosts and host not in allowed_hosts:
-            raise ValueError(f"Workflow host {host!r} is not allowlisted")
+        if parsed.username or parsed.password:
+            raise ValueError("Workflow URL must not carry userinfo")
+        host = (parsed.hostname or "").lower().rstrip(".")
+        allowed_hosts = {h.rstrip(".") for h in settings.wes_allowed_workflow_hosts}
+        # An empty list allows no remote host: Nextflow fetches the URL from this server.
+        if host not in allowed_hosts:
+            raise ValueError(
+                f"Workflow host {host!r} is not allowlisted (WES_ALLOWED_WORKFLOW_HOSTS)"
+            )
+        if host in METADATA_HOSTS:
+            raise ValueError("Cloud metadata host is blocked")
+        try:
+            literal = ipaddress.ip_address(host.strip("[]"))
+        except ValueError:
+            literal = None
+        if literal is not None and restricted_address_kind(literal) == "metadata":
+            raise ValueError("Cloud metadata address is blocked")
         return
     raise ValueError(
         f"Unknown workflow: {workflow_url!r}. "

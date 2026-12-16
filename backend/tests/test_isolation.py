@@ -91,7 +91,8 @@ async def test_scope_filter_team_mode() -> None:
     with patch("app.core.isolation.get_settings") as m:
         m.return_value.isolation_mode = "team"
         scope = get_scope_filter(USER_C_INST)
-    assert scope == {"team_id": "domain:institute.example"}
+    # No visa, group or organization claim: a team of one, never the mail domain.
+    assert scope == {"team_id": "user:user-c"}
 
 
 @pytest.mark.asyncio
@@ -117,12 +118,13 @@ async def test_scope_filter_unknown_mode_fails_closed() -> None:
 
 
 @pytest.mark.asyncio
-async def test_extract_team_id_from_email() -> None:
-    """Team ID is extracted from email domain."""
+async def test_extract_team_id_ignores_email_domain() -> None:
+    """Two accounts at one mail domain do not share a team without a team claim."""
     from app.core.isolation import _extract_team_id
 
-    team_id = _extract_team_id(USER_C_INST)
-    assert team_id == "domain:institute.example"
+    other = {**USER_C_INST, "sub": "user-d", "email": "d@institute.example"}
+    assert _extract_team_id(USER_C_INST) == "user:user-c"
+    assert _extract_team_id(other) == "user:user-d"
 
 
 @pytest.mark.asyncio
@@ -224,27 +226,43 @@ async def test_user_isolation_hides_other_papers(async_client: AsyncClient) -> N
         app.dependency_overrides.pop(get_current_user, None)
 
 
-@pytest.mark.asyncio
-async def test_team_isolation_shares_within_domain(async_client: AsyncClient) -> None:
-    """In team mode, all @institute.example see the same papers."""
-    app.dependency_overrides[get_current_user] = _override_user_c
+async def _team_shared_with_d(user_c: dict, user_d: dict, client: AsyncClient) -> bool:
+    async def as_c() -> dict:
+        return user_c
+
+    async def as_d() -> dict:
+        return user_d
+
+    app.dependency_overrides[get_current_user] = as_c
     try:
         with patch("app.core.isolation.get_settings") as m:
             m.return_value.isolation_mode = "team"
-            await async_client.post("/api/v1/library/papers", json=PAPER_TEAM)
+            await client.post("/api/v1/library/papers", json=PAPER_TEAM)
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+    app.dependency_overrides[get_current_user] = as_d
+    try:
+        with patch("app.core.isolation.get_settings") as m:
+            m.return_value.isolation_mode = "team"
+            resp = await client.get("/api/v1/library/papers")
+        assert resp.status_code == 200
+        return "Team Paper Institute" in [p["title"] for p in resp.json()]
     finally:
         app.dependency_overrides.pop(get_current_user, None)
 
-    app.dependency_overrides[get_current_user] = _override_user_d
-    try:
-        with patch("app.core.isolation.get_settings") as m:
-            m.return_value.isolation_mode = "team"
-            resp = await async_client.get("/api/v1/library/papers")
-        assert resp.status_code == 200
-        titles = [p["title"] for p in resp.json()]
-        assert "Team Paper Institute" in titles
-    finally:
-        app.dependency_overrides.pop(get_current_user, None)
+
+@pytest.mark.asyncio
+async def test_team_isolation_shares_within_group(async_client: AsyncClient) -> None:
+    """In team mode, members of one IdP group see the same papers."""
+    c = {**USER_C_INST, "groups": ["lab-1"]}
+    d = {**USER_D_INST, "groups": ["lab-1"]}
+    assert await _team_shared_with_d(c, d, async_client)
+
+
+@pytest.mark.asyncio
+async def test_team_isolation_mail_domain_alone_does_not_share(async_client: AsyncClient) -> None:
+    """Same mail domain, no team claim: nothing is shared."""
+    assert not await _team_shared_with_d(USER_C_INST, USER_D_INST, async_client)
 
 
 @pytest.mark.asyncio

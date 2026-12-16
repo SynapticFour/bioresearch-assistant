@@ -160,7 +160,8 @@ async def health_check() -> dict[str, Any]:
             "Synaptic Four — proudly developed by individuals on the autism spectrum in Germany."
         ),
         "ga4gh_alignment": True,
-        "gaia_x_alignment": True,
+        # Same value as gaia_x_ready in /gaia-x/compliance: no Gaia-X certification.
+        "gaia_x_alignment": False,
         "features": features,
         "deployment": (settings.deployment or "").lower(),
         "profile": os.environ.get("BRA_PROFILE", "").strip().lower() or "full",
@@ -185,9 +186,11 @@ async def readiness_check(
     try:
         await db.execute(text("SELECT 1"))
         return {"status": "ready", "database": "connected"}
-    except Exception as e:
-        logger.exception("Readiness check failed: %s", e)
+    except Exception:
+        # Details only in the log: this probe is unauthenticated and the error text can
+        # name the database host.
+        logger.exception("Readiness check failed")
         return JSONResponse(
             status_code=503,
-            content={"status": "not_ready", "database": "disconnected", "error": str(e)},
+            content={"status": "not_ready", "database": "disconnected"},
         )

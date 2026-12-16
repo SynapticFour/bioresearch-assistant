@@ -170,7 +170,7 @@ export function DRSPage() {
         window.open(fullUrl, "_blank");
       } catch {
         window.open(
-          `${apiClient.defaults.baseURL}/ga4gh/drs/v1/objects/${encodeURIComponent(obj.id)}/stream`,
+          `${apiClient.defaults.baseURL}/api/v1/drs/objects/${encodeURIComponent(obj.id)}/stream`,
           "_blank"
         );
       }

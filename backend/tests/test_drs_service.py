@@ -32,9 +32,9 @@ def test_get_object_creates_drs_object_with_checksums(drs_storage):
     assert obj is not None
     assert obj.id == "sample.txt"
     assert obj.size == 11
-    assert obj.checksums
-    assert obj.checksums[0].type == "md5"
-    assert len(obj.checksums[0].checksum) == 32
+    by_type = {c.type: c.checksum for c in obj.checksums}
+    assert obj.checksums[0].type == "sha-256"  # SHA-256 first, as Ferrum lists it
+    assert len(by_type["md5"]) == 32
 
 
 def test_get_object_calculates_md5_and_sha256(drs_storage):
@@ -43,9 +43,9 @@ def test_get_object_calculates_md5_and_sha256(drs_storage):
     register_object("checksum_test.bin", content, current_user=OWNER)
     obj = get_object("checksum_test.bin", current_user=OWNER)
     assert obj is not None
-    expected_md5 = hashlib.md5(content).hexdigest()
-    assert obj.checksums[0].type == "md5"
-    assert obj.checksums[0].checksum == expected_md5
+    by_type = {c.type: c.checksum for c in obj.checksums}
+    assert by_type["md5"] == hashlib.md5(content).hexdigest()
+    assert by_type["sha-256"] == hashlib.sha256(content).hexdigest()
 
 
 def test_get_access_url_returns_valid_url(drs_storage):

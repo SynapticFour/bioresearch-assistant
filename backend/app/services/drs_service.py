@@ -9,7 +9,10 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
+import tempfile
 import threading
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -99,6 +102,7 @@ def _record_acl(
     user_id: str | None,
     team_id: str | None,
     md5: str | None = None,
+    sha256: str | None = None,
     size: int | None = None,
 ) -> None:
     with _acl_lock:
@@ -110,6 +114,8 @@ def _record_acl(
             entry["team_id"] = team_id
         if md5 is not None:
             entry["md5"] = md5
+        if sha256 is not None:
+            entry["sha256"] = sha256
         if size is not None:
             entry["size"] = size
         acl[object_id] = entry
@@ -122,17 +128,64 @@ def _acl_entry(object_id: str) -> dict[str, Any]:
     return raw if isinstance(raw, dict) else {}
 
 
-def object_allowed_for_user(object_id: str, current_user: dict[str, Any] | None) -> bool:
-    """True if isolation scope may see this object. Legacy (no ACL) hidden unless open."""
+def object_allowed_for_user(
+    object_id: str,
+    current_user: dict[str, Any] | None,
+    *,
+    acl: dict[str, Any] | None = None,
+) -> bool:
+    """True if isolation scope may see this object. Legacy (no ACL) hidden unless open.
+
+    ``acl`` is a snapshot from ``_load_acl()``; listing passes one so the ACL file is
+    read once per request, not once per object.
+    """
     if current_user is None:
         return current_isolation_mode() == "open"
     scope = get_scope_filter(current_user)
     if not scope:
         return True
-    entry = _acl_entry(object_id)
+    if acl is None:
+        entry = _acl_entry(object_id)
+    else:
+        raw = acl.get(object_id) or {}
+        entry = raw if isinstance(raw, dict) else {}
     if not entry:
         return False
     return object_visible_to_scope(entry.get("user_id"), entry.get("team_id"), scope)
+
+
+class ObjectOwnedByOther(PermissionError):
+    """The object id is taken by an object the caller may not see."""
+
+
+def _check_may_write(object_id: str, path: Path, current_user: dict[str, Any] | None) -> None:
+    """Refuse to replace or claim an object that belongs to someone else.
+
+    Object ids are file names, so two callers uploading ``cohort.vcf`` would otherwise
+    share one file: the second write would replace the bytes and take over the ACL
+    entry. A caller may write an id that is free or that they can already see. Call
+    with ``_acl_lock`` held so the check and the write are one step.
+    """
+    if not path.exists() and object_id not in _load_acl():
+        return
+    if object_allowed_for_user(object_id, current_user, acl=_load_acl()):
+        return
+    raise ObjectOwnedByOther(f"object id {object_id!r} is already in use")
+
+
+def drs_api_origin() -> str:
+    """Origin of this service, from ``drs_base_url`` (which ends in ``/ga4gh/drs/v1``)."""
+    base = get_settings().drs_base_url.rstrip("/")
+    suffix = "/ga4gh/drs/v1"
+    if base.endswith(suffix):
+        return base[: -len(suffix)]
+    scheme, _, rest = base.partition("//")
+    return f"{scheme}//{rest.split('/')[0]}" if rest else base
+
+
+def stream_url(object_id: str) -> str:
+    """Byte stream of an object: Ferrum API path (ADR-042 layout), not a DRS spec path."""
+    return f"{drs_api_origin()}/api/v1/drs/objects/{object_id}/stream"
 
 
 def _safe_object_id(object_id: str) -> Path | None:
@@ -173,7 +226,7 @@ def get_service_info(
             name="Synaptic Four",
             url="https://www.synapticfour.com",
         ),
-        version="0.2.0",
+        version=get_settings().version,
         description="GA4GH DRS v1.3 for on-premise data objects (file-backed).",
         drs=DrsServiceStats(
             maxBulkRequestLength=1,
@@ -193,6 +246,8 @@ def list_objects(
     if not root.is_dir():
         return []
     result: list[dict] = []
+    with _acl_lock:
+        acl = _load_acl()
     for path in root.rglob("*"):
         if not path.is_file():
             continue
@@ -203,7 +258,7 @@ def list_objects(
             object_id = str(rel).replace("\\", "/")
             if ".." in object_id or not object_id:
                 continue
-            if not object_allowed_for_user(object_id, current_user):
+            if not object_allowed_for_user(object_id, current_user, acl=acl):
                 continue
             stat = path.stat()
             created_time = datetime.fromtimestamp(stat.st_mtime, tz=UTC).strftime(
@@ -263,6 +318,10 @@ def get_object(object_id: str, current_user: dict[str, Any] | None = None) -> Dr
             size=size,
         )
     checksums = [Checksum(checksum=checksum_hex, type="md5")]
+    sha256_hex = entry.get("sha256") if entry.get("size") == size else None
+    if sha256_hex:
+        # SHA-256 first, as Ferrum lists it (computed while the upload arrived).
+        checksums.insert(0, Checksum(checksum=sha256_hex, type="sha-256"))
 
     settings = get_settings()
     root = Path(settings.drs_storage_path).resolve()
@@ -272,11 +331,10 @@ def get_object(object_id: str, current_user: dict[str, Any] | None = None) -> Dr
     authority = base.split("//")[-1].split("/")[0] if "//" in base else base.split("/")[0]
     self_uri = f"drs://{authority}/{canonical_id}"
 
-    stream_url = f"{base}/objects/{canonical_id}/stream"
     access_methods = [
         AccessMethod(
             type="https",
-            access_url=AccessURL(url=stream_url),
+            access_url=AccessURL(url=stream_url(canonical_id)),
             access_id="default",
         ),
     ]
@@ -316,19 +374,82 @@ def register_object(
     root = Path(get_settings().drs_storage_path).resolve()
     root.mkdir(parents=True, exist_ok=True)
     path = root / safe
-    path.write_bytes(content)
     md5 = hashlib.md5(content, usedforsecurity=False).hexdigest()
-    if current_user:
-        scope_vals = get_scope_values(current_user)
-    else:
-        scope_vals = {"user_id": None, "team_id": None}
+    sha256 = hashlib.sha256(content).hexdigest()
+    with _acl_lock:
+        _check_may_write(safe, path, current_user)
+        path.write_bytes(content)
+    _record_owner(safe, current_user, md5=md5, sha256=sha256, size=len(content))
+    return safe
+
+
+def _record_owner(
+    object_id: str,
+    current_user: dict[str, Any] | None,
+    *,
+    md5: str,
+    size: int,
+    sha256: str | None = None,
+) -> None:
+    scope_vals = (
+        get_scope_values(current_user) if current_user else {"user_id": None, "team_id": None}
+    )
     _record_acl(
-        safe,
+        object_id,
         user_id=scope_vals.get("user_id"),
         team_id=scope_vals.get("team_id"),
         md5=md5,
-        size=len(content),
+        sha256=sha256,
+        size=size,
     )
+
+
+class UploadTooLarge(ValueError):
+    """The upload exceeded the size limit."""
+
+
+async def register_object_stream(
+    name: str,
+    chunks: AsyncIterator[bytes],
+    *,
+    max_bytes: int,
+    current_user: dict[str, Any] | None = None,
+) -> str:
+    """Write an upload to DRS storage while it arrives; return object_id.
+
+    Memory use does not depend on the file size: pieces go to a temporary file in the
+    storage directory (hashed with MD5 and SHA-256 on the way), which is renamed into
+    place at the end.
+    """
+    safe = "".join(c for c in (name or "").strip() if c in _SAFE_NAME_CHARS)
+    if not safe:
+        raise ValueError("Invalid or empty file name")
+    root = Path(get_settings().drs_storage_path).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    target = root / safe
+    with _acl_lock:
+        # Early answer before the bytes arrive; checked again before the rename.
+        _check_may_write(safe, target, current_user)
+    md5 = hashlib.md5(usedforsecurity=False)
+    sha256 = hashlib.sha256()
+    size = 0
+    fd, tmp_name = tempfile.mkstemp(dir=root, prefix=".upload-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as out:
+            async for chunk in chunks:
+                size += len(chunk)
+                if size > max_bytes:
+                    raise UploadTooLarge(f"upload exceeds {max_bytes} bytes")
+                md5.update(chunk)
+                sha256.update(chunk)
+                out.write(chunk)
+        with _acl_lock:
+            _check_may_write(safe, target, current_user)
+            os.replace(tmp_name, target)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
+    _record_owner(safe, current_user, md5=md5.hexdigest(), sha256=sha256.hexdigest(), size=size)
     return safe
 
 
@@ -343,18 +464,13 @@ def register_object_from_path(
     object_id = str(path.relative_to(Path(get_settings().drs_storage_path).resolve())).replace(
         "\\", "/"
     )
+    with _acl_lock:
+        # A file another caller registered stays theirs; only unclaimed files can be claimed.
+        if object_id in _load_acl():
+            _check_may_write(object_id, path, current_user)
     md5 = _checksum_file(path, "md5")
-    if current_user:
-        scope_vals = get_scope_values(current_user)
-    else:
-        scope_vals = {"user_id": None, "team_id": None}
-    _record_acl(
-        object_id,
-        user_id=scope_vals.get("user_id"),
-        team_id=scope_vals.get("team_id"),
-        md5=md5,
-        size=path.stat().st_size,
-    )
+    sha256 = _checksum_file(path, "sha-256")
+    _record_owner(object_id, current_user, md5=md5, sha256=sha256, size=path.stat().st_size)
     return object_id
 
 

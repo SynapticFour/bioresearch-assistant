@@ -8,7 +8,7 @@
 | Paper via DOI/PMID | Bibliothek → "Paper hinzufügen" → "Automatisch ausfüllen" | POST /api/v1/library/extract-metadata |
 | Papers bulk importieren | Bibliothek → "Bulk Import" | POST /api/v1/library/bulk-import |
 | PubMed durchsuchen | Literatur Mining | POST /api/v1/literature/search |
-| Genomische Datei registrieren | DRS → Drag & Drop | POST /ga4gh/drs/v1/objects |
+| Genomische Datei registrieren | DRS → Drag & Drop | POST /api/v1/drs/ingest/file |
 | Phenopacket erstellen | Phenopackets → "Neues Phenopacket" | POST /api/v1/phenopackets |
 | Text pseudonymisieren | Pseudonymisierung | POST /api/v1/pseudonymize |
 | De-pseudonymisieren | Pseudonymisierung → Audit Log | POST /api/v1/pseudonymize/reverse |
@@ -70,7 +70,7 @@ Dann in UI: `/data/drs/file.bam`
 ### Via API
 
 ```
-POST /ga4gh/drs/v1/objects
+POST /api/v1/drs/ingest/file
 Content-Type: multipart/form-data
 ```
 

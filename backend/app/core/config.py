@@ -1,10 +1,27 @@
 """Application configuration using pydantic-settings."""
 
+import json
 import warnings
 from functools import lru_cache
+from typing import Annotated
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from app import __version__
+
+
+def _str_list(v: str | list[str] | None) -> list[str]:
+    """A list from the environment: comma-separated, or a JSON list."""
+    if v is None:
+        return []
+    if isinstance(v, str):
+        text = v.strip()
+        if text.startswith("["):
+            loaded = json.loads(text)
+            return [str(i).strip() for i in loaded if str(i).strip()]
+        return [i.strip() for i in text.split(",") if i.strip()]
+    return [str(i).strip() for i in v if str(i).strip()]
 
 
 class Settings(BaseSettings):
@@ -24,7 +41,7 @@ class Settings(BaseSettings):
     # Application
     app_name: str = Field(default="BioResearch Assistant", description="Application name")
     version: str = Field(
-        default="0.2.0",
+        default=__version__,
         description="Application version (e.g. for /health and UI)",
         validation_alias="APP_VERSION",
     )
@@ -118,7 +135,7 @@ class Settings(BaseSettings):
         description="How long a registry lookup is reused",
         validation_alias="SERVICE_REGISTRY_CACHE_TTL_SECONDS",
     )
-    service_registry_host_allowlist: list[str] = Field(
+    service_registry_host_allowlist: Annotated[list[str], NoDecode] = Field(
         default_factory=list,
         description=(
             "Hosts allowed for registry-resolved URLs. Empty does not restrict ordinary "
@@ -324,10 +341,28 @@ class Settings(BaseSettings):
         validation_alias="OIDC_PROFILE",
     )
 
+    # Operator declarations for /api/v1/gaia-x/compliance. Nothing is claimed unless set.
+    data_location: str | None = Field(
+        default=None,
+        description="Where this install keeps its data, as the operator declares it (e.g. DE)",
+        validation_alias="DATA_LOCATION",
+    )
+    gdpr_alignment_declared: bool = Field(
+        default=False,
+        description="Operator declares GDPR alignment of this install (not a certification)",
+        validation_alias="GDPR_ALIGNMENT_DECLARED",
+    )
+
+    # GA4GH visa issuers trusted beyond OIDC_ISSUER and the Ferrum broker (comma-separated)
+    ga4gh_visa_issuers: Annotated[list[str], NoDecode] = Field(
+        default_factory=list,
+        validation_alias="GA4GH_VISA_ISSUERS",
+    )
+
     # FAIR Export: optional Zenodo upload
     zenodo_token: str | None = Field(
         default=None,
-        description="Zenodo API token for FAIR export upload (optional)",
+        description="Operator's Zenodo token; used only for admins (others send their own)",
     )
 
     # Isolation: user = per-user, team = by institution, open = all (dev/demo)
@@ -343,9 +378,12 @@ class Settings(BaseSettings):
         ),
         validation_alias="WES_ALLOW_REMOTE_WORKFLOWS",
     )
-    wes_allowed_workflow_hosts: list[str] = Field(
+    wes_allowed_workflow_hosts: Annotated[list[str], NoDecode] = Field(
         default_factory=list,
-        description="If remote workflows are enabled, restrict to these hostnames.",
+        description=(
+            "Hostnames remote workflows may come from. Required when remote workflows are "
+            "enabled: an empty list allows no remote host."
+        ),
         validation_alias="WES_ALLOWED_WORKFLOW_HOSTS",
     )
 
@@ -511,18 +549,17 @@ class Settings(BaseSettings):
     @field_validator("wes_allowed_workflow_hosts", mode="before")
     @classmethod
     def parse_workflow_hosts(cls, v: str | list[str]) -> list[str]:
-        if isinstance(v, str):
-            return [h.strip().lower() for h in v.split(",") if h.strip()]
-        return [str(h).strip().lower() for h in v if str(h).strip()]
+        return [h.lower() for h in _str_list(v)]
+
+    @field_validator("ga4gh_visa_issuers", mode="before")
+    @classmethod
+    def parse_visa_issuers(cls, v: str | list[str] | None) -> list[str]:
+        return [i.rstrip("/") for i in _str_list(v)]
 
     @field_validator("service_registry_host_allowlist", mode="before")
     @classmethod
     def parse_registry_allowlist(cls, v: str | list[str] | None) -> list[str]:
-        if v is None:
-            return []
-        if isinstance(v, str):
-            return [host.strip().lower() for host in v.split(",") if host.strip()]
-        return [str(host).strip().lower() for host in v if str(host).strip()]
+        return [h.lower() for h in _str_list(v)]
 
     @field_validator(
         "ferrum_drs_url",

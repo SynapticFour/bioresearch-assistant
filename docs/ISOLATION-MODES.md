@@ -43,10 +43,11 @@ Empfohlen für:
 1. GA4GH Passport AffiliationAndRole Visa (konsumiert, nicht von BRA ausgestellt)
 2. IdP-Gruppen aus dem Operator-Claims-Map (`OIDC_PROFILE`: Keycloak `groups`, Entra `groups`, LS Login `eduperson_entitlement`)
 3. OIDC organization claim (Azure AD `tid`, Keycloak `organization`)
-4. Email-Domain: alle `@institute.example` = ein Team
-5. Fallback: `user:<sub>`
+4. Fallback: `user:<sub>`, ein Team aus einer Person
 
-Beispiel: Entra-Gruppe `research-group` → `team_id=group:research-group`. Alle `@institute.example` ohne Gruppen-Claim teilen `domain:institute.example`.
+Die E-Mail-Domain bildet kein Team: Sonst teilten sich alle Konten einer Universität oder eines Mail-Anbieters die Daten. Wer im Team-Modus teilen soll, braucht ein Visum, einen Gruppen- oder Organisations-Claim; ohne ihn bleiben die eigenen Daten bei der Person. Akzeptiert werden nur Visa von vertrauten Ausstellern: `OIDC_ISSUER`, der Ferrum-Broker und `GA4GH_VISA_ISSUERS`.
+
+Beispiel: Entra-Gruppe `research-group` → `team_id=group:research-group`.
 
 ### Open-Modus (`ISOLATION_MODE=open`)
 
@@ -126,7 +127,7 @@ python backend/scripts/migrate_isolation.py \
   "sub": "user-123",
   "email": "researcher@institute.example",
   "isolation_mode": "team",
-  "team_id": "domain:institute.example",
-  "scope": {"team_id": "domain:institute.example"}
+  "team_id": "group:research-group",
+  "scope": {"team_id": "group:research-group"}
 }
 ```

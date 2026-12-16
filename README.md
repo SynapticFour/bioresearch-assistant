@@ -21,7 +21,7 @@ The SPDX identifier is Apache-2.0.
 
 ## Limits
 
-- Early use, on the 0.2.x line. Tag `v0.2.2` is commit `003fbb1f4939df36e29dec3d837f04d5c716be6b`. The default branch this documentation was cut from is the next commit, `491879effd3b1cd167bc3cc2498ec8590d9ec0a3`. The version fields in `backend/pyproject.toml` and `frontend/package.json` say 0.2.2. That tag is not this commit. Registry: BRA-MATURITY-001.
+- Early use, on the 0.2.x line. The latest release tag is `v0.2.16`. The version is set in one place, `backend/app/__init__.py`; `backend/pyproject.toml`, `frontend/package.json` and the Docker build defaults carry the same value, and a test checks that. `/api/v1/health`, the Gaia-X compliance document and the DRS and WES service-info report it; release images report their tag. The default branch can be ahead of the latest tag. Registry: BRA-MATURITY-001.
 - There is no Gaia-X certification and no GDPR certification. The API reports `gaia_x_ready: false`. Alignment notes are in [docs/GAIA-X-ALIGNMENT.md](docs/GAIA-X-ALIGNMENT.md) and [docs/COMPLIANCE.md](docs/COMPLIANCE.md). HelixTest CI is not a GA4GH certification. Registry: BRA-MATURITY-001.
 - The literature flow is present in the code. This page does not record an end-to-end run from the search to the answer. A question needs saved texts that already have vectors. The source list on an answer is the papers placed in the context. It is not a check that every sentence comes from those papers. Read the sources. Registry: BRA-FLOW-001.
 - It does not make a clinical decision. Registry: BRA-USE-001.
@@ -52,7 +52,7 @@ The production compose file sets `OLLAMA_BASE_URL`. The program reads `OLLAMA_UR
 
 **Only when the operator turns them on**
 
-- An upload to Zenodo, when `ZENODO_TOKEN` is set. The code posts to `zenodo.org`, and it also allows `sandbox.zenodo.org`.
+- An upload to Zenodo with the user's own token (header `X-Zenodo-Token`). `ZENODO_TOKEN` is the operator's account and is used only for admins. The code posts to `zenodo.org`, and it also allows `sandbox.zenodo.org`.
 - A Ferrum proxy for the file and workflow surfaces, when `FERRUM_DRS_URL` or `FERRUM_WES_URL` is set.
 - A fetch of a remote workflow, when `WES_ALLOW_REMOTE_WORKFLOWS` is set. The code default is off.
 - An extra corpus named Locus, off by default (`LOCUS_ENABLED`). Its rows are shared and are not tied to one person.

@@ -1,19 +1,22 @@
 """Optional Ferrum DRS/WES client (GA4GH HTTP proxy).
 
 When ``FERRUM_DRS_URL`` / ``FERRUM_WES_URL`` are set, BRA forwards the matching
-``/ga4gh/drs/v1`` and ``/ga4gh/wes/v1`` traffic to Ferrum. Standalone local DRS/WES
-remains the default. One institute, one DRS: Ferrum's ``service-info`` is the
-source of truth when the proxy is on.
+``/ga4gh/drs/v1``, ``/api/v1/drs`` and ``/ga4gh/wes/v1`` traffic to Ferrum. DRS paths
+follow Ferrum's layout (ADR-042): spec paths to ``/ga4gh/drs/v1``, Ferrum-only ones
+(catalog, stream, ingest) to ``/api/v1/drs``. Request and response bodies are
+streamed. Standalone local DRS/WES remains the default. One institute, one DRS:
+Ferrum's ``service-info`` is the source of truth when the proxy is on.
 """
 
 from __future__ import annotations
 
 import logging
 import socket
+from collections.abc import AsyncIterator
 
 import httpx
 from fastapi import Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from app.core.config import Settings, get_settings
 from app.services.ferrum_passport import ferrum_bearer
@@ -22,7 +25,17 @@ from app.services.service_registry import RegistryLookupError, lookup_service_ur
 logger = logging.getLogger(__name__)
 
 _DRS_PREFIX = "/ga4gh/drs/v1"
+_DRS_API_PREFIX = "/api/v1/drs"
 _WES_PREFIX = "/ga4gh/wes/v1"
+
+# Ferrum ADR-042: Ferrum-only DRS endpoints are under /api/v1/drs; the /ga4gh/drs/v1 forms
+# were deprecated aliases until Ferrum G7 removed them.
+_DRS_FERRUM_ONLY_SUFFIXES = ("stream", "view", "contents", "provenance")
+# Tests replace this with an httpx.MockTransport.
+_transport: httpx.AsyncBaseTransport | None = None
+
+# Served by BRA itself, never proxied (Ferrum has no such endpoint).
+_BRA_ONLY_DRS = ("/objects/extract-metadata", "/ingest/path")
 
 _HOP_BY_HOP = {
     "connection",
@@ -37,6 +50,32 @@ _HOP_BY_HOP = {
     "content-length",
     "content-encoding",
 }
+
+
+def drs_origin(base: str) -> str:
+    """Ferrum origin from a DRS base URL that ends in /ga4gh/drs/v1."""
+    base = base.rstrip("/")
+    return base[: -len(_DRS_PREFIX)] if base.endswith(_DRS_PREFIX) else base
+
+
+def drs_upstream_url(base: str, path: str, query: str) -> str:
+    """Ferrum URL for a BRA DRS request: spec paths stay, Ferrum-only ones go to /api/v1/drs."""
+    origin = drs_origin(base)
+    if path.startswith(_DRS_API_PREFIX):
+        target = origin + path
+    else:
+        rest = path[len(_DRS_PREFIX) :].strip("/")
+        parts = rest.split("/")
+        ferrum_only = (
+            parts[0] == "ingest"
+            or parts == ["objects"]
+            or (
+                len(parts) >= 3 and parts[0] == "objects" and parts[-1] in _DRS_FERRUM_ONLY_SUFFIXES
+            )
+        )
+        prefix = _DRS_API_PREFIX if ferrum_only else _DRS_PREFIX
+        target = origin + prefix + ("/" + rest if rest else "/")
+    return f"{target}?{query}" if query else target
 
 
 def build_upstream_url(base: str, prefix: str, path: str, query: str) -> str:
@@ -56,8 +95,10 @@ async def maybe_proxy_ferrum(request: Request) -> Response | None:
     """Proxy DRS/WES to Ferrum when a URL is configured or resolved; else ``None``."""
     settings = get_settings()
     path = request.url.path
-    wants_drs = path.startswith(_DRS_PREFIX) and (
-        settings.service_registry_url or settings.ferrum_drs_url
+    is_drs = path.startswith(_DRS_PREFIX) or path.startswith(_DRS_API_PREFIX)
+    bra_only = any(path.endswith(suffix) for suffix in _BRA_ONLY_DRS)
+    wants_drs = (
+        is_drs and not bra_only and bool(settings.service_registry_url or settings.ferrum_drs_url)
     )
     wants_wes = path.startswith(_WES_PREFIX) and (
         settings.service_registry_url or settings.ferrum_wes_url
@@ -78,8 +119,8 @@ async def maybe_proxy_ferrum(request: Request) -> Response | None:
             )
         return await _proxy(
             request,
+            target=drs_upstream_url(base, path, request.url.query),
             base_url=base,
-            prefix=_DRS_PREFIX,
             bearer_token=bearer,
             follow_redirects=not from_registry,
         )
@@ -96,8 +137,8 @@ async def maybe_proxy_ferrum(request: Request) -> Response | None:
             )
         return await _proxy(
             request,
+            target=build_upstream_url(base, _WES_PREFIX, path, request.url.query),
             base_url=base,
-            prefix=_WES_PREFIX,
             bearer_token=bearer,
             follow_redirects=not from_registry,
         )
@@ -145,12 +186,12 @@ def _resolve_host(host: str) -> list[str]:
 async def _proxy(
     request: Request,
     *,
+    target: str,
     base_url: str,
-    prefix: str,
     bearer_token: str | None,
     follow_redirects: bool = True,
 ) -> Response:
-    target = build_upstream_url(base_url, prefix, request.url.path, request.url.query)
+    """Forward a request and stream both bodies: memory use does not depend on file size."""
     headers: dict[str, str] = {}
     for key, value in request.headers.items():
         lowered = key.lower()
@@ -162,28 +203,43 @@ async def _proxy(
     elif auth := request.headers.get("authorization"):
         headers["Authorization"] = auth
 
-    body = await request.body()
-    timeout = httpx.Timeout(60.0)
+    client = httpx.AsyncClient(
+        timeout=httpx.Timeout(60.0),
+        follow_redirects=follow_redirects,
+        transport=_transport,
+    )
     try:
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=follow_redirects) as client:
-            upstream = await client.request(
+        upstream = await client.send(
+            client.build_request(
                 request.method,
                 target,
                 headers=headers,
-                content=body,
-            )
+                content=request.stream(),
+            ),
+            stream=True,
+        )
     except httpx.RequestError as exc:
+        await client.aclose()
         logger.warning("Ferrum GA4GH proxy failed for %s: %s", target, exc)
         return JSONResponse(
             status_code=502,
             content={"detail": f"Ferrum unreachable at {base_url.rstrip('/')}: {exc}"},
         )
 
+    async def body() -> AsyncIterator[bytes]:
+        try:
+            # Decoded bytes: content-encoding/length are dropped from the headers below.
+            async for chunk in upstream.aiter_bytes():
+                yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
     resp_headers = {
         key: value for key, value in upstream.headers.items() if key.lower() not in _HOP_BY_HOP
     }
-    return Response(
-        content=upstream.content,
+    return StreamingResponse(
+        body(),
         status_code=upstream.status_code,
         headers=resp_headers,
         media_type=upstream.headers.get("content-type"),
