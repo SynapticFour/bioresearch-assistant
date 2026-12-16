@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+## [0.2.17] - 2026-12-16
+
+DRS in Ferrum's layout before Ferrum removes its deprecated aliases (G7), and fixes from an external review. `VERSIONS.lock` pins Ferrum v0.4.1 and HelixTest v0.2.1. With `FERRUM_DRS_URL` or the service registry set, this release needs Ferrum v0.4.0 or later (Ferrum-only DRS calls go to Ferrum's `/api/v1/drs`).
+
 - **Fixes from an external review (16.12.2026).**
   - DRS: an object id belongs to whoever registered it. Another user uploading the same file name, or registering it by path, gets 409 instead of replacing the bytes and taking over the access entry. Metadata extraction reads in pieces and stops at 50 MB. Listing reads the access file once per request instead of once per object.
   - Zenodo: users upload with their own token (header `X-Zenodo-Token`, field on the FAIR export page). `ZENODO_TOKEN` is used only for admins. The token goes in the `Authorization` header instead of the query string, and Zenodo's error text is logged, not returned.
@@ -18,6 +22,12 @@ Versioning: [Semantic Versioning](https://semver.org)
 - **DRS in Ferrum's layout (Ferrum ADR-042), so G7 does not break BRA.** `/ga4gh/drs/v1` carries only what the DRS specification defines. Catalog, upload, byte stream and metadata extraction move to `/api/v1/drs` with Ferrum's paths and shapes: `GET /api/v1/drs/objects` (array of DRS objects), `POST /api/v1/drs/ingest/file` (form `file`, `name`), `GET /api/v1/drs/objects/{id}/stream`; BRA-only `POST /api/v1/drs/ingest/path` and `/objects/extract-metadata`. The old places answer until the next release with `Deprecation`, `Sunset: Fri, 15 Jan 2027` and `Link: rel="successor-version"`. Access URLs in DRS objects point at the new stream path. The frontend uses the new paths.
 - **Ferrum proxy follows the same layout.** With `FERRUM_DRS_URL` (or the service registry), spec paths go to Ferrum's `/ga4gh/drs/v1`, Ferrum-only ones (catalog, stream, ingest; also when a client still calls the old BRA path) to Ferrum's `/api/v1/drs`, which is where they stay after Ferrum removes its aliases. BRA-only endpoints are no longer forwarded. Request and response bodies are streamed instead of read whole.
 - **Uploads stream.** DRS uploads are written to disk while they arrive (the old path read the file into memory), with MD5 and SHA-256 computed on the way; DRS objects list SHA-256 first, as Ferrum does.
+- **idna 3.22** in `requirements.txt` and the hashed lock.
+
+## [0.2.3] – [0.2.16] - 2026-10 to 2026-12-15
+
+Tags v0.2.3 to v0.2.16 were cut without their own sections here. Their changes, newest first:
+
 - **Single sign-on (v0.2.16).** With the broker, the login page tries one silent sign-in per tab (`prompt=none`), so a Keycloak session from Ferrum or another app on the same broker signs the assistant in. Without one the broker answers `login_required` and the page shows the sign-in button (`/login?sso=0`). Sign-out returns the broker `/logout` URL, which ends the Keycloak session for every app on that broker. Needs ga4gh-infra 0.2.16. `VERSIONS.lock` pins Ferrum v0.3.26 and ga4gh-infra-v0.2.16.
 - On a host whose BLAST scope is the allowlist, Workflows does not offer STAR, GATK, a custom Nextflow URL, or a BLAST form that asks for nt, nr, and an e-value. The page points at BLAST. The BLAST page no longer adds a Nextflow warning beside a working search. Pseudonymization states which patterns this demo recognizes.
 - The Phenopackets page follows the health feature. A build that includes the schema shows the list and the create button. PhenoFlow stays closed while Nextflow is absent, and that note no longer says Phenopackets are missing.
