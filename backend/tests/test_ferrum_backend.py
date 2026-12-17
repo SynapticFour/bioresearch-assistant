@@ -138,3 +138,70 @@ async def test_ferrum_unreachable_is_502(
         response = await async_client.get("/ga4gh/drs/v1/objects/abc")
     assert response.status_code == 502
     assert "Ferrum unreachable" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_ingest_path_uploads_to_ferrum_as_caller(
+    async_client: AsyncClient, monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    """With Ferrum as DRS, /ingest/path streams the server file to Ferrum's ingest."""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "ferrum_drs_url", "http://ferrum.test/ga4gh/drs/v1")
+    monkeypatch.setattr(settings, "ferrum_wes_url", None)
+    monkeypatch.setattr(settings, "ferrum_bearer_token", "tok-1")
+    monkeypatch.setattr(settings, "drs_storage_path", str(tmp_path))
+    (tmp_path / "runs").mkdir()
+    (tmp_path / "runs" / "out.vcf").write_bytes(b"##fileformat=VCFv4.2\n")
+    calls: list[tuple[str, str, str, bytes]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = request.read()
+        calls.append(
+            (request.method, str(request.url), request.headers.get("Authorization", ""), body)
+        )
+        if request.url.path == "/api/v1/drs/ingest/file":
+            return httpx.Response(200, json={"id": "01J", "size": 21, "checksums": []})
+        return httpx.Response(200, json={"id": "01J", "name": "out.vcf", "size": 21})
+
+    with patch("app.services.ferrum_backend._transport", httpx.MockTransport(handler)):
+        response = await async_client.post(
+            "/api/v1/drs/ingest/path", data={"name": "out.vcf", "path": "runs/out.vcf"}
+        )
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] == "01J"
+    (method, url, auth, body), (get_method, get_url, _, _) = calls
+    assert (method, url, auth) == (
+        "POST",
+        "http://ferrum.test/api/v1/drs/ingest/file",
+        "Bearer tok-1",
+    )
+    assert b"##fileformat=VCFv4.2" in body
+    assert (get_method, get_url) == ("GET", "http://ferrum.test/ga4gh/drs/v1/objects/01J")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("form", "status"),
+    [
+        ({"path": "../secret.txt"}, 403),
+        ({"server_path": "/etc/passwd"}, 403),
+        ({"path": "missing.bin"}, 404),
+    ],
+)
+async def test_ingest_path_to_ferrum_stays_under_drs_storage(
+    async_client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+    form: dict[str, str],
+    status: int,
+) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "ferrum_drs_url", "http://ferrum.test/ga4gh/drs/v1")
+    monkeypatch.setattr(settings, "drs_storage_path", str(tmp_path / "drs"))
+    (tmp_path / "drs").mkdir()
+    (tmp_path / "secret.txt").write_text("no")
+    captured: dict[str, str] = {}
+    with patch("app.services.ferrum_backend._transport", _mock(captured, b"{}")):
+        response = await async_client.post("/api/v1/drs/ingest/path", data=form)
+    assert response.status_code == status, response.text
+    assert captured == {}, "nothing may reach Ferrum"

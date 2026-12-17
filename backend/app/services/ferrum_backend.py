@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import socket
 from collections.abc import AsyncIterator
+from pathlib import Path
 
 import httpx
 from fastapi import Request
@@ -143,6 +144,67 @@ async def maybe_proxy_ferrum(request: Request) -> Response | None:
             follow_redirects=not from_registry,
         )
     return None
+
+
+def ferrum_drs_configured(settings: Settings | None = None) -> bool:
+    """True when DRS traffic goes to Ferrum (static URL or service registry)."""
+    settings = settings or get_settings()
+    return bool(settings.service_registry_url or settings.ferrum_drs_url)
+
+
+async def ingest_file_to_ferrum(request: Request, file_path: Path, name: str) -> Response:
+    """Upload a server-side file to Ferrum as the caller and return the new DRS object.
+
+    Used by BRA's ``/ingest/path`` when Ferrum is the DRS: the file is streamed to
+    ``/api/v1/drs/ingest/file`` (memory use does not depend on file size), then the
+    object is read back from ``/ga4gh/drs/v1/objects/{id}``. Ferrum records the caller
+    as owner (owner isolation, ``[drs.isolation]``).
+    """
+    settings = get_settings()
+    base, from_registry = await _resolve_base(
+        settings, artifact="drsservice", static_url=settings.ferrum_drs_url
+    )
+    if not base:
+        return JSONResponse(
+            status_code=502,
+            content={"detail": "service registry lookup failed for drsservice"},
+        )
+    origin = drs_origin(base)
+    headers: dict[str, str] = {}
+    if bearer := ferrum_bearer(request):
+        headers["Authorization"] = f"Bearer {bearer}"
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(60.0, write=None, read=600.0),
+        follow_redirects=not from_registry,
+        transport=_transport,
+    ) as client:
+        try:
+            with file_path.open("rb") as fh:
+                upload = await client.post(
+                    f"{origin}{_DRS_API_PREFIX}/ingest/file",
+                    headers=headers,
+                    data={"name": name},
+                    files={"file": (name, fh, "application/octet-stream")},
+                )
+            if upload.status_code >= 400:
+                return Response(
+                    content=upload.content,
+                    status_code=upload.status_code,
+                    media_type=upload.headers.get("content-type"),
+                )
+            object_id = upload.json()["id"]
+            obj = await client.get(f"{origin}{_DRS_PREFIX}/objects/{object_id}", headers=headers)
+        except (httpx.RequestError, KeyError, ValueError) as exc:
+            logger.warning("Ferrum ingest of %s failed: %s", file_path.name, exc)
+            return JSONResponse(
+                status_code=502,
+                content={"detail": f"Ferrum ingest failed at {origin}: {exc}"},
+            )
+    return Response(
+        content=obj.content,
+        status_code=obj.status_code,
+        media_type=obj.headers.get("content-type"),
+    )
 
 
 async def _resolve_base(

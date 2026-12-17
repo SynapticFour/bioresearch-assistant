@@ -118,6 +118,30 @@ python backend/scripts/migrate_isolation.py \
 
 (Skript bei Bedarf anlegen.)
 
+## DRS-Dateien in Ferrum
+
+Seit diesem Release ist Ferrums `drs`-Image BRAs DRS (Dienst `ferrum-drs` in den Compose-Dateien). BRA leitet DRS-Anfragen mit dem Token des Aufrufers an Ferrum weiter. Ferrum speichert bei jedem Upload den Besitzer (`sub`) und das Team und setzt `ISOLATION_MODE` pro Objekt selbst durch, auch bei direktem Zugriff auf Ferrum.
+
+- Ferrum berechnet das Team in derselben Reihenfolge wie BRA: Visa `AffiliationAndRole`, dann die erste Gruppe, dann der Organisations-Claim, sonst `user:<sub>`. Weicht euer IdP-Profil von Keycloak ab, setzt die Claim-Namen in `.env`:
+  - Entra: `DRS_ISOLATION_ORGANIZATION_CLAIM=tid`
+  - LS Login: `DRS_ISOLATION_GROUPS_CLAIM=eduperson_entitlement`
+- Objekte ohne Besitzer sind in `user` und `team` unsichtbar. Admins (`ferrum:admin`) sehen alles.
+- Ohne OIDC (lokale Entwicklung) braucht `ferrum-drs` `FERRUM_DRS_REQUIRE_AUTH=false`. `docker-compose.yml` setzt das als Vorgabe.
+
+### Alte lokale DRS-Daten übernehmen
+
+Dateien, die frühere Releases unter `DRS_STORAGE_PATH` abgelegt haben, übernimmt `backend/scripts/import_drs_to_ferrum.py` mit Besitzer und Team aus `.drs-acl.json`. Jede alte ID wird in Ferrum zum Alias, damit bestehende Verweise (Phenoflow, Phenopackets, Notebooks) weiter auflösen. Ausnahme sind Pfad-IDs mit `/`: Dafür steht die neue ID in der Zuordnungsdatei.
+
+1. In `.env` ein Import-Secret setzen (mindestens 32 Zeichen), z. B. `FERRUM_DRS_ADMIN_SECRET=$(openssl rand -hex 32)`. Dann `docker compose up -d`.
+2. Probelauf, er ändert nichts:
+   `docker compose exec backend python scripts/import_drs_to_ferrum.py`
+3. Import:
+   `docker compose exec backend python scripts/import_drs_to_ferrum.py --apply --map /data/drs/drs-import-map.jsonl`
+   Das Skript prüft die SHA-256 jeder Datei gegen Ferrum. Ein abgebrochener Lauf setzt beim nächsten Aufruf fort. Dateien ohne ACL-Eintrag bekommen mit `--default-user <sub>` einen Besitzer.
+4. `FERRUM_DRS_ADMIN_SECRET` wieder aus `.env` entfernen und `docker compose up -d` ausführen.
+
+Die alten Dateien bleiben unverändert liegen, bis ihr sie selbst löscht.
+
 ## Aktuellen Modus prüfen
 
 `GET /api/v1/auth/me` gibt zurück:
