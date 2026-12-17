@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+- **Pins: Ferrum v0.5.0, Solum v0.1.4** in `VERSIONS.lock`. Ferrum v0.5.0 removes its deprecated `/ga4gh` aliases; BRA's proxy already uses Ferrum's `/api/v1/drs` since v0.2.17.
+
 ## [0.2.17] - 2026-12-16
 
 DRS in Ferrum's layout before Ferrum removes its deprecated aliases (G7), and fixes from an external review. `VERSIONS.lock` pins Ferrum v0.4.1 and HelixTest v0.2.1. With `FERRUM_DRS_URL` or the service registry set, this release needs Ferrum v0.4.0 or later (Ferrum-only DRS calls go to Ferrum's `/api/v1/drs`).
