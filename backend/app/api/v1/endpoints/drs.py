@@ -29,7 +29,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from starlette.responses import StreamingResponse
+from starlette.responses import Response, StreamingResponse
 
 from app.core.auth import get_current_user
 from app.core.config import get_settings
@@ -57,6 +57,7 @@ from app.services.drs_service import (
     register_object_from_path as service_register_from_path,
 )
 from app.services.drs_streaming import iter_object_bytes
+from app.services.ferrum_backend import ferrum_drs_configured, ingest_file_to_ferrum
 from app.services.metadata_service import MetadataService
 
 logger = logging.getLogger(__name__)
@@ -490,15 +491,20 @@ async def ingest_file_v1(
     summary="Register a file already in DRS storage (BRA only; Ferrum has no equivalent)",
 )
 async def ingest_path_v1(
+    request: Request,
     name: str = Form("registered"),
     path: str | None = Form(default=None),
     server_path: str | None = Form(default=None),
     current_user: dict = Depends(get_current_user),
-) -> DrsObject:
+) -> DrsObject | Response:
     if not (path or server_path):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="path oder server_path angeben"
         )
+    if ferrum_drs_configured():
+        # Ferrum is the DRS: upload the file as the caller instead of registering it here.
+        source = _file_under_drs_storage(path=path, server_path=server_path)
+        return await ingest_file_to_ferrum(request, source, (name or source.name).strip())
     return await register_drs_object(
         name=name,
         file=None,
@@ -507,6 +513,28 @@ async def ingest_path_v1(
         description=None,
         current_user=current_user,
     )
+
+
+def _file_under_drs_storage(*, path: str | None, server_path: str | None) -> Path:
+    """The file ``path`` (relative) or ``server_path`` (absolute) names under DRS storage."""
+    base_root = Path(get_settings().drs_storage_path).resolve()
+    raw = (server_path or "").strip()
+    resolved = Path(raw).resolve() if raw else (base_root / (path or "").strip()).resolve()
+    try:
+        rel = resolved.relative_to(base_root)
+    except ValueError as err:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Pfad nicht erlaubt (muss unter DRS-Speicher liegen)",
+        ) from err
+    if ".." in rel.parts:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Pfad nicht erlaubt")
+    if not resolved.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Datei nicht gefunden: {server_path or path}",
+        )
+    return resolved
 
 
 ext_router.add_api_route(

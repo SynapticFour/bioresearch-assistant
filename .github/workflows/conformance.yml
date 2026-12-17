@@ -104,7 +104,7 @@ jobs:
       OIDC_CLIENT_ID: helixtest-audience
       OIDC_CLIENT_SECRET: ""
       ANTHROPIC_API_KEY: ""
-      HELIXTEST_REF: a40d1506a4d99e7e75c5b551efd2dbff898bfb9f
+      HELIXTEST_REF: 6075fd790f4979a3f73a2bd2607803b38eb09d39
       # HelixTest attaches TEST_BEARER only to these hosts (native since v0.1.4).
       HELIXTEST_BEARER_HOSTS: "127.0.0.1"
 

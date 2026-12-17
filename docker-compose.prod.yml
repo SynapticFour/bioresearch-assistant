@@ -17,10 +17,40 @@ services:
       timeout: 5s
       retries: 5
 
+  # Ferrum's DRS (ADR-043 profile `drs`): BRA's DRS since this release. Only BRA reaches it;
+  # BRA forwards the caller's token, Ferrum enforces ISOLATION_MODE per object owner.
+  # Old local DRS data: backend/scripts/import_drs_to_ferrum.py (see INSTALLATION.md).
+  ferrum-drs:
+    image: ${FERRUM_DRS_IMAGE:-ghcr.io/synapticfour/ferrum:v0.5.1-drs@sha256:5dce43aaf12836106f59900b85e29db4161970b6ace550a45ef477ccb4626c3e}
+    environment:
+      FERRUM_BIND: 0.0.0.0:8080
+      FERRUM_DATABASE__DRIVER: sqlite
+      FERRUM_DATABASE__SQLITE_PATH: /data/ferrum.db
+      FERRUM_DATABASE__RUN_MIGRATIONS: "true"
+      FERRUM_STORAGE__BACKEND: local
+      FERRUM_STORAGE__BASE_PATH: /data/objects
+      FERRUM_DRS_HOSTNAME: ${FERRUM_DRS_HOSTNAME:-localhost:8000}
+      FERRUM_AUTH__REQUIRE_AUTH: ${FERRUM_DRS_REQUIRE_AUTH:-true}
+      FERRUM_AUTH__ISSUER: ${OIDC_ISSUER:-}
+      FERRUM_AUTH__JWKS_URL: ${OIDC_JWKS_URL:-}
+      FERRUM_AUTH__AUDIENCE: ${PASSPORT_AUDIENCE:-${OIDC_CLIENT_ID:-}}
+      # HS256 only for the import script's short-lived admin token; empty = off.
+      FERRUM_AUTH__JWT_SECRET: ${FERRUM_DRS_ADMIN_SECRET:-}
+      FERRUM_DRS__ISOLATION__MODE: ${ISOLATION_MODE:-user}
+      # Same claims as BRA's IdP profile: Entra organization_claim=tid,
+      # LS Login groups_claim=eduperson_entitlement.
+      FERRUM_DRS__ISOLATION__GROUPS_CLAIM: ${DRS_ISOLATION_GROUPS_CLAIM:-groups}
+      FERRUM_DRS__ISOLATION__GROUPS_PREFIX: ${DRS_ISOLATION_GROUPS_PREFIX:-group:}
+      FERRUM_DRS__ISOLATION__ORGANIZATION_CLAIM: ${DRS_ISOLATION_ORGANIZATION_CLAIM:-organization}
+    volumes:
+      - ferrum_drs_data:/data
+    restart: unless-stopped
+
   backend:
     image: ghcr.io/synapticfour/bioresearch-assistant-full:${BRA_VERSION}
     platform: ${DOCKER_PLATFORM:-linux/amd64}
     environment:
+      FERRUM_DRS_URL: ${FERRUM_DRS_URL:-http://ferrum-drs:8080/ga4gh/drs/v1}
       DATABASE_URL: postgresql+asyncpg://${DB_USER:-bioresearch}:${DB_PASSWORD:?Set DB_PASSWORD}@postgres:5432/${DB_NAME:-bioresearch}
       PSEUDONYMIZATION_ENCRYPTION_KEY: ${PSEUDONYMIZATION_ENCRYPTION_KEY}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
@@ -31,7 +61,19 @@ services:
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       PUBMED_EMAIL: ${PUBMED_EMAIL}
+      # Identity and isolation: the backend and ferrum-drs must agree on both.
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_JWKS_URL: ${OIDC_JWKS_URL:-}
+      OIDC_PROFILE: ${OIDC_PROFILE:-auto}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
+      PASSPORT_AUDIENCE: ${PASSPORT_AUDIENCE:-}
+      ISOLATION_MODE: ${ISOLATION_MODE:-user}
+      FERRUM_DRS_ADMIN_SECRET: ${FERRUM_DRS_ADMIN_SECRET:-}
     depends_on:
+      ferrum-drs:
+        condition: service_started
       postgres:
         condition: service_healthy
     restart: unless-stopped
@@ -73,5 +115,6 @@ services:
           cpus: '1.5'
 
 volumes:
+  ferrum_drs_data:
   postgres_data:
   ollama_data:

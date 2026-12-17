@@ -19,7 +19,7 @@ This document explains the system at a level that helps contributors reason abou
 1. The browser talks only to the FastAPI app (`/api/v1/...` and `/ga4gh/...`).
 2. `get_current_user` authenticates every mutating and data-read route. Unauthenticated access is allowed only when `DEPLOYMENT` is an explicit `local` / `development` / `test` target.
 3. `apply_scope` / `get_scope_filter` (`app/core/isolation.py`) restrict SQLAlchemy queries by `user_id` or `team_id` according to `ISOLATION_MODE`.
-4. Persistence is PostgreSQL (pgvector in production; SQLite in unit tests). DRS bytes live on disk under `drs_storage_path` with a sidecar ACL file.
+4. Persistence is PostgreSQL (pgvector in production; SQLite in unit tests). DRS is Ferrum's `drs` image (compose service `ferrum-drs`, Ferrum ADR-043): BRA proxies DRS with the caller's token, and Ferrum enforces `ISOLATION_MODE` per object owner. Without `FERRUM_DRS_URL` (native installs), BRA's built-in DRS keeps bytes under `drs_storage_path` with a sidecar ACL file.
 5. WES runs Nextflow or BLAST as subprocesses; remote `http(s)` workflow URLs are opt-in (`WES_ALLOW_REMOTE_WORKFLOWS`).
 6. LLM calls go through `get_llm_service()` (Ollama / Anthropic / OpenAI-compatible). Untrusted RAG/notebook context is wrapped before prompting.
 
