@@ -20,7 +20,7 @@ This document explains the system at a level that helps contributors reason abou
 2. `get_current_user` authenticates every mutating and data-read route. Unauthenticated access is allowed only when `DEPLOYMENT` is an explicit `local` / `development` / `test` target.
 3. `apply_scope` / `get_scope_filter` (`app/core/isolation.py`) restrict SQLAlchemy queries by `user_id` or `team_id` according to `ISOLATION_MODE`.
 4. Persistence is PostgreSQL (pgvector in production; SQLite in unit tests). DRS is Ferrum's `drs` image (compose service `ferrum-drs`, Ferrum ADR-043): BRA proxies DRS with the caller's token, and Ferrum enforces `ISOLATION_MODE` per object owner. Without `FERRUM_DRS_URL` (native installs), BRA's built-in DRS keeps bytes under `drs_storage_path` with a sidecar ACL file.
-5. WES runs Nextflow or BLAST as subprocesses; remote `http(s)` workflow URLs are opt-in (`WES_ALLOW_REMOTE_WORKFLOWS`).
+5. WES is Ferrum's `compute` image (compose service `ferrum`, Ferrum ADR-043): BRA submits BLAST and PhenoFlow runs with the caller's token to `FERRUM_WES_URL` and proxies `/ga4gh/wes/v1`. Ferrum runs Nextflow in its container, keeps runs per owner, and accepts only workflows under `FERRUM_WES_ALLOWED_WORKFLOW_SOURCES` (`file:///opt/bra/workflows/` in BRA's image). BRA has no WES of its own.
 6. LLM calls go through `get_llm_service()` (Ollama / Anthropic / OpenAI-compatible). Untrusted RAG/notebook context is wrapped before prompting.
 
 ## Reliability and security boundaries

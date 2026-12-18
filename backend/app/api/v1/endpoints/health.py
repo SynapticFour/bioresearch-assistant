@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import get_db
+from app.services.ferrum_wes import ferrum_wes_configured
 
 logger = logging.getLogger(__name__)
 
@@ -169,7 +170,8 @@ async def health_check() -> dict[str, Any]:
         "llm": llm_catalog(settings),
         "ga4gh_backend": {
             "drs": "ferrum" if settings.ferrum_drs_url else "local",
-            "wes": "ferrum" if settings.ferrum_wes_url else "local",
+            # BRA has no WES of its own any more (Ferrum ADR-043 profile compute).
+            "wes": "ferrum" if ferrum_wes_configured() else "none",
         },
     }
 

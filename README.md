@@ -54,7 +54,6 @@ The production compose file sets `OLLAMA_BASE_URL`. The program reads `OLLAMA_UR
 
 - An upload to Zenodo with the user's own token (header `X-Zenodo-Token`). `ZENODO_TOKEN` is the operator's account and is used only for admins. The code posts to `zenodo.org`, and it also allows `sandbox.zenodo.org`.
 - A Ferrum proxy for the file and workflow surfaces, when `FERRUM_DRS_URL` or `FERRUM_WES_URL` is set.
-- A fetch of a remote workflow, when `WES_ALLOW_REMOTE_WORKFLOWS` is set. The code default is off.
 - An extra corpus named Locus, off by default (`LOCUS_ENABLED`). Its rows are shared and are not tied to one person.
 - A subject link to [Solum](https://github.com/SynapticFour/Solum), when the Solum address and token are set. See [docs/SOLUM-SUBJECT-BRIDGE.md](docs/SOLUM-SUBJECT-BRIDGE.md).
 
@@ -85,7 +84,7 @@ make up
 
 This repository contains `docker-compose.full.yml`, so `make up` runs `python3 install.py start`. [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) names the frontend at `http://localhost:3000` and the API at `http://localhost:8000` after a start. Stop: `make down`. Remove volumes: `make destroy`.
 
-A longer path that needs another repository: set `FERRUM_DRS_URL` and `FERRUM_WES_URL`, including the `/ga4gh/drs/v1` and `/ga4gh/wes/v1` prefixes, to proxy those calls to [Ferrum](https://github.com/SynapticFour/Ferrum). Leave them unset to use the local surfaces in this repository.
+Workflows (BLAST, PhenoFlow) run on [Ferrum](https://github.com/SynapticFour/Ferrum)'s `compute` image, which the compose files start as the service `ferrum`. BRA submits each run with the user's token to `FERRUM_WES_URL` (including `/ga4gh/wes/v1`) and proxies `/ga4gh/wes/v1`. BRA has no WES of its own; without `FERRUM_WES_URL` (or a service registry) BLAST and PhenoFlow answer 503. DRS works the same way through `FERRUM_DRS_URL`; native installs without it keep BRA's built-in DRS.
 
 ## Documentation
 

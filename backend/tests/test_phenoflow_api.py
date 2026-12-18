@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
-from uuid import uuid4
 
 import pytest
 from sqlalchemy import delete
@@ -71,10 +70,16 @@ async def test_create_and_get_pheno_flow_run(
         lambda object_id, access_id: type("Access", (), {"url": "http://drs/stream"})(),
     )
 
-    wes_uuid = uuid4()
     monkeypatch.setattr(
-        "app.services.phenoflow_service.create_wes_run",
-        AsyncMock(return_value=wes_uuid),
+        "app.services.phenoflow_service.ferrum_wes.submit_run",
+        AsyncMock(return_value="01FERRUMWESRUN0000000000AB"),
+    )
+    monkeypatch.setattr(
+        "app.api.v1.endpoints.phenoflow.ferrum_wes.ferrum_wes_configured", lambda: True
+    )
+    monkeypatch.setattr(
+        "app.api.v1.endpoints.phenoflow.ferrum_wes.get_state",
+        AsyncMock(return_value="RUNNING"),
     )
 
     req = PhenoFlowRunRequest(
@@ -99,6 +104,9 @@ async def test_create_and_get_pheno_flow_run(
     assert detail["phenoflow_run_id"] == phenoflow_run_id
     assert detail["status"] == "SUBMITTED"
     assert len(detail["items"]) == 1
+    # Live state from Ferrum's WES, not the snapshot taken at submission.
+    assert detail["items"][0]["wes_run_id"] == "01FERRUMWESRUN0000000000AB"
+    assert detail["items"][0]["state_snapshot"] == "RUNNING"
 
 
 @pytest.mark.asyncio
@@ -131,8 +139,8 @@ async def test_list_pheno_flow_runs(async_client, db_session, monkeypatch) -> No
         lambda object_id, access_id: type("Access", (), {"url": "http://drs/stream"})(),
     )
     monkeypatch.setattr(
-        "app.services.phenoflow_service.create_wes_run",
-        AsyncMock(return_value=uuid4()),
+        "app.services.phenoflow_service.ferrum_wes.submit_run",
+        AsyncMock(return_value="01FERRUMWESRUN0000000000CD"),
     )
 
     req = PhenoFlowRunRequest(

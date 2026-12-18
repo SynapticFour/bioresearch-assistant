@@ -215,12 +215,13 @@ async def test_literature_search_works_in_dev_mode(
 
 
 @pytest.mark.asyncio
-async def test_wes_service_info_works_in_dev_mode(
+async def test_wes_without_ferrum_says_so(
     async_client: AsyncClient,
 ) -> None:
-    """WES Service Info funktioniert ohne Auth im Dev-Modus."""
+    """WES is Ferrum's (ADR-043 compute): without FERRUM_WES_URL BRA answers 503."""
     response = await async_client.get("/ga4gh/wes/v1/service-info")
-    assert response.status_code == 200
+    assert response.status_code == 503
+    assert "Ferrum" in response.json()["detail"]
 
 
 # ─── Auth Service Unit Tests ──

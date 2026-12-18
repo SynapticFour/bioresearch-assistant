@@ -29,7 +29,7 @@ Stop and keep data: `make down`. Remove volumes: `make destroy`.
 
 ## Optional Ferrum / Solum
 
-Leave `FERRUM_DRS_URL` / `FERRUM_WES_URL` unset to use BRA’s **own** local DRS/WES. Set them (including `/ga4gh/drs/v1` and `/ga4gh/wes/v1` prefixes) to proxy those HTTP surfaces to Ferrum. See [IDENTITY.md](IDENTITY.md).
+The compose files start Ferrum's `drs` image (`ferrum-drs`) as BRA's DRS and Ferrum's `compute` image (`ferrum`, with Postgres `ferrum-db`) as BRA's WES; BLAST and PhenoFlow run there. To use an institutional Ferrum instead, set `FERRUM_DRS_URL` and `FERRUM_WES_URL` (including the `/ga4gh/drs/v1` and `/ga4gh/wes/v1` prefixes). BRA has no WES of its own: without `FERRUM_WES_URL` workflows answer 503. See [IDENTITY.md](IDENTITY.md).
 
 Solum subject-link: [SOLUM-SUBJECT-BRIDGE.md](SOLUM-SUBJECT-BRIDGE.md).
 

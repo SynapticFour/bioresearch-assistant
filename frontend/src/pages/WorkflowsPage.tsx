@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Settings, Play, ExternalLink, BadgeCheck } from "lucide-react";
 import { useFeatureFlags } from "@/hooks/useFeatureFlags";
 import {
+  blast,
   wes,
   type WesRunSummary,
   type WesRunLog,
@@ -30,8 +31,11 @@ const WORKFLOW_OPTIONS: { value: WorkflowKind; label: string }[] = [
 ];
 
 // Placeholder workflow URLs (replace with real paths/URLs in deployment)
+// BLAST goes through BRA's BLAST API, which submits blast.nf to Ferrum's WES. Remote
+// nf-core workflows run only if the operator lists them in Ferrum's
+// FERRUM_WES_ALLOWED_WORKFLOW_SOURCES; otherwise Ferrum answers 400.
 const WORKFLOW_URLS: Record<WorkflowKind, string> = {
-  blast: "blast",
+  blast: "",
   star: "https://github.com/nf-core/rnaseq/raw/master/main.nf",
   gatk: "https://github.com/nf-core/sarek/raw/master/main.nf",
   custom: "",
@@ -612,14 +616,12 @@ export function WorkflowsPage() {
           throw new Error("Ungültiges JSON");
         }
       } else {
-        url = WORKFLOW_URLS[workflow];
         if (workflow === "blast") {
-          params = {
-            query: blastQuery.trim(),
-            database: blastDatabase,
+          return blast.search(blastQuery.trim(), blastDatabase, {
             evalue: parseFloat(blastEvalue) || 10,
-          };
+          });
         }
+        url = WORKFLOW_URLS[workflow];
         if (workflow === "star") {
           params = { reference: starReference };
           attachments = starFastqFiles.length > 0 ? starFastqFiles : undefined;

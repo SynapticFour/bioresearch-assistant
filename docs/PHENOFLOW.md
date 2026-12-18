@@ -149,7 +149,7 @@ Wichtige Settings:
 
 - `DATABASE_URL`: Postgres (prod) oder SQLite in Tests
 - `DRS_STORAGE_PATH`, `DRS_BASE_URL`: DRS File-Storage und URL-Generation
-- `WES_WORK_DIR`: Arbeitsdirectory für WES Submissions
+- `FERRUM_WES_URL`: Ferrum-WES (`compute`-Profil), auf dem PhenoFlow-Runs laufen; BRA reicht das Token des Users weiter
 - `ISOLATION_MODE`: `user|team|open` (wirkt auf Phenopacket- und Asset-Zugriff)
 
 ## GA4GH Alignment (kurzer Hinweis)

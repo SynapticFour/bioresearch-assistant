@@ -32,9 +32,10 @@ echo -e "${YELLOW}▶ Lade $DB ($SIZE) herunter...${NC}"
 echo "  Dies kann mehrere Stunden dauern."
 echo ""
 
-docker compose -f docker-compose.full.yml \
-  exec backend bash -c "
-    mkdir -p /blast/db &&
+# Datenbanken liegen im Volume blast_data. Ferrum (BRAs WES, Service `ferrum`) liest es,
+# BLAST läuft dort. Geladen wird mit dem NCBI-Container (Profil `tools`).
+COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.full.yml}"
+docker compose -f "$COMPOSE_FILE" --profile tools run --rm --entrypoint bash blast -c "
     cd /blast/db &&
     update_blastdb.pl --decompress $DB &&
     echo 'Fertig!'
@@ -44,9 +45,5 @@ echo ""
 echo -e "${GREEN}✓ BLAST Datenbank bereit!${NC}"
 echo "  Datenbank: $DB"
 echo ""
-echo "Test mit:"
-echo "  docker compose -f docker-compose.full.yml \\"
-echo "    exec backend bash -c \\"
-echo "    \"echo '>test\nATGCATGC' > /tmp/t.fa && \\"
-echo "     blastn -db /blast/db/$DB \\"
-echo "     -query /tmp/t.fa -outfmt 6\""
+echo "Datenbanken im Volume: GET /api/v1/blast/db-status"
+echo "Andere Namen als nt/nr/…: BLAST_EXTRA_DATABASES=$DB in .env"

@@ -33,8 +33,9 @@ class PhenoFlowRunItem(Base):
     drs_object_id: Mapped[str] = mapped_column(String(2048), nullable=False, index=True)
     file_type: Mapped[str] = mapped_column(String(32), nullable=False)
 
-    wes_run_id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
+    # Ferrum's WES run id (ULID); older rows hold BRA's former WES UUIDs as text.
+    wes_run_id: Mapped[str | None] = mapped_column(
+        String(64),
         nullable=True,
         index=True,
     )

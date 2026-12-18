@@ -254,21 +254,6 @@ def mock_blast():
         yield
 
 
-# ── Nextflow / WES Mock ────────────────────────────────────────────────────
-@pytest.fixture
-def mock_nextflow():
-    """
-    Mock für Nextflow/WES Service.
-    Kein Nextflow-Binary nötig.
-    """
-    with patch(
-        "app.services.wes_service._execute_nextflow",
-        new_callable=AsyncMock,
-        return_value=None,
-    ):
-        yield
-
-
 # ── Encryption / Env Mock ───────────────────────────────────────────────────
 @pytest.fixture(autouse=True)
 def mock_encryption_key(monkeypatch):

@@ -17,24 +17,43 @@ services:
       timeout: 5s
       retries: 5
 
-  # Ferrum's DRS (ADR-043 profile `drs`): BRA's DRS since this release. Only BRA reaches it;
-  # BRA forwards the caller's token, Ferrum enforces ISOLATION_MODE per object owner.
-  # Old local DRS data: backend/scripts/import_drs_to_ferrum.py (see INSTALLATION.md).
-  ferrum-drs:
-    image: ${FERRUM_DRS_IMAGE:-ghcr.io/synapticfour/ferrum:v0.5.2-drs@sha256:9784e0986f2dabd413d2878d7e91d3083a8e7461fb16e146198eccd9157deee4}
+  # Creates Ferrum's own database in BRA's Postgres (idempotent; also for existing volumes).
+  ferrum-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      PGHOST: postgres
+      PGUSER: ${DB_USER:-bioresearch}
+      PGPASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      PGDATABASE: postgres
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'ferrum'" | grep -q 1
+        || psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE ferrum"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # Ferrum (ADR-043 profile `compute`): BRA's DRS and WES. BRA runs no GA4GH service itself;
+  # BLAST and PhenoFlow run here as WES workflows (Nextflow in the container). Only BRA
+  # reaches it; BRA forwards the caller's token, Ferrum enforces ISOLATION_MODE per owner.
+  # From v0.2.18 (DRS in SQLite): backend/scripts/migrate_ferrum_drs.py, profile `migrate`.
+  ferrum:
+    image: ${BRA_COMPUTE_IMAGE:-ghcr.io/synapticfour/bioresearch-assistant-compute:${BRA_VERSION:?set BRA_VERSION}}
     environment:
       FERRUM_BIND: 0.0.0.0:8080
-      FERRUM_DATABASE__DRIVER: sqlite
-      FERRUM_DATABASE__SQLITE_PATH: /data/ferrum.db
+      FERRUM_DATABASE__URL: postgres://${DB_USER:-bioresearch}:${DB_PASSWORD:?Set DB_PASSWORD}@postgres:5432/ferrum
       FERRUM_DATABASE__RUN_MIGRATIONS: "true"
       FERRUM_STORAGE__BACKEND: local
       FERRUM_STORAGE__BASE_PATH: /data/objects
       FERRUM_DRS_HOSTNAME: ${FERRUM_DRS_HOSTNAME:-localhost:8000}
+      FERRUM_PUBLIC_BASE_URL: http://ferrum:8080
       FERRUM_AUTH__REQUIRE_AUTH: ${FERRUM_DRS_REQUIRE_AUTH:-true}
       FERRUM_AUTH__ISSUER: ${OIDC_ISSUER:-}
       FERRUM_AUTH__JWKS_URL: ${OIDC_JWKS_URL:-}
       FERRUM_AUTH__AUDIENCE: ${PASSPORT_AUDIENCE:-${OIDC_CLIENT_ID:-}}
-      # HS256 only for the import script's short-lived admin token; empty = off.
+      # HS256 only for the import scripts' short-lived admin token; empty = off.
       FERRUM_AUTH__JWT_SECRET: ${FERRUM_DRS_ADMIN_SECRET:-}
       FERRUM_DRS__ISOLATION__MODE: ${ISOLATION_MODE:-user}
       # Same claims as BRA's IdP profile: Entra organization_claim=tid,
@@ -42,15 +61,65 @@ services:
       FERRUM_DRS__ISOLATION__GROUPS_CLAIM: ${DRS_ISOLATION_GROUPS_CLAIM:-groups}
       FERRUM_DRS__ISOLATION__GROUPS_PREFIX: ${DRS_ISOLATION_GROUPS_PREFIX:-group:}
       FERRUM_DRS__ISOLATION__ORGANIZATION_CLAIM: ${DRS_ISOLATION_ORGANIZATION_CLAIM:-organization}
+      # Workflows run inside this container with its environment: only these sources.
+      # Add trusted prefixes comma-separated, e.g. https://github.com/nf-core/
+      FERRUM_WES_ALLOWED_WORKFLOW_SOURCES: ${WES_ALLOWED_WORKFLOW_SOURCES:-file:///opt/bra/workflows/}
+    volumes:
+      - ferrum_data:/data
+      - blast_data:/blast/db:ro
+    depends_on:
+      ferrum-db:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # Only for moving DRS objects of BRA v0.2.18 (Ferrum `drs` image, SQLite) into `ferrum`:
+  #   docker compose --profile migrate up -d ferrum-drs-legacy
+  #   docker compose --profile migrate run --rm drs-migrate [--apply]
+  ferrum-drs-legacy:
+    image: ghcr.io/synapticfour/ferrum:v0.5.2-drs@sha256:9784e0986f2dabd413d2878d7e91d3083a8e7461fb16e146198eccd9157deee4
+    profiles: ["migrate"]
+    environment:
+      FERRUM_BIND: 0.0.0.0:8080
+      FERRUM_DATABASE__DRIVER: sqlite
+      FERRUM_DATABASE__SQLITE_PATH: /data/ferrum.db
+      FERRUM_DATABASE__RUN_MIGRATIONS: "false"
+      FERRUM_STORAGE__BACKEND: local
+      FERRUM_STORAGE__BASE_PATH: /data/objects
+      FERRUM_AUTH__REQUIRE_AUTH: "true"
+      FERRUM_AUTH__ISSUER: ${OIDC_ISSUER:-}
+      FERRUM_AUTH__AUDIENCE: ${PASSPORT_AUDIENCE:-${OIDC_CLIENT_ID:-}}
+      FERRUM_AUTH__JWT_SECRET: ${FERRUM_DRS_ADMIN_SECRET:?set FERRUM_DRS_ADMIN_SECRET for the migration}
     volumes:
       - ferrum_drs_data:/data
-    restart: unless-stopped
+
+  drs-migrate:
+    image: ghcr.io/synapticfour/bioresearch-assistant-full:${BRA_VERSION}
+    platform: ${DOCKER_PLATFORM:-linux/amd64}
+    profiles: ["migrate"]
+    environment:
+      FERRUM_DRS_URL: http://ferrum:8080/ga4gh/drs/v1
+      DATABASE_URL: postgresql+asyncpg://${DB_USER:-bioresearch}:${DB_PASSWORD:?Set DB_PASSWORD}@postgres:5432/${DB_NAME:-bioresearch}
+      PSEUDONYMIZATION_ENCRYPTION_KEY: ${PSEUDONYMIZATION_ENCRYPTION_KEY}
+      SECRET_KEY: ${SECRET_KEY}
+      ENVIRONMENT: production
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      PASSPORT_AUDIENCE: ${PASSPORT_AUDIENCE:-}
+      FERRUM_DRS_ADMIN_SECRET: ${FERRUM_DRS_ADMIN_SECRET:?set FERRUM_DRS_ADMIN_SECRET for the migration}
+    entrypoint: ["python", "scripts/migrate_ferrum_drs.py", "--map", "/data/drs-migrate-map.jsonl"]
+    volumes:
+      - ferrum_drs_data:/legacy:ro
+      - drs_migrate:/data
+    depends_on:
+      - ferrum-drs-legacy
+      - ferrum
 
   backend:
     image: ghcr.io/synapticfour/bioresearch-assistant-full:${BRA_VERSION}
     platform: ${DOCKER_PLATFORM:-linux/amd64}
     environment:
-      FERRUM_DRS_URL: ${FERRUM_DRS_URL:-http://ferrum-drs:8080/ga4gh/drs/v1}
+      FERRUM_DRS_URL: ${FERRUM_DRS_URL:-http://ferrum:8080/ga4gh/drs/v1}
+      FERRUM_WES_URL: ${FERRUM_WES_URL:-http://ferrum:8080/ga4gh/wes/v1}
       DATABASE_URL: postgresql+asyncpg://${DB_USER:-bioresearch}:${DB_PASSWORD:?Set DB_PASSWORD}@postgres:5432/${DB_NAME:-bioresearch}
       PSEUDONYMIZATION_ENCRYPTION_KEY: ${PSEUDONYMIZATION_ENCRYPTION_KEY}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
@@ -61,7 +130,7 @@ services:
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       PUBMED_EMAIL: ${PUBMED_EMAIL}
-      # Identity and isolation: the backend and ferrum-drs must agree on both.
+      # Identity and isolation: the backend and ferrum must agree on both.
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
@@ -71,8 +140,10 @@ services:
       PASSPORT_AUDIENCE: ${PASSPORT_AUDIENCE:-}
       ISOLATION_MODE: ${ISOLATION_MODE:-user}
       FERRUM_DRS_ADMIN_SECRET: ${FERRUM_DRS_ADMIN_SECRET:-}
+    volumes:
+      - blast_data:/blast/db:ro
     depends_on:
-      ferrum-drs:
+      ferrum:
         condition: service_started
       postgres:
         condition: service_healthy
@@ -114,7 +185,18 @@ services:
           memory: 16G
           cpus: '1.5'
 
+  # Tool container for BLAST databases (./setup-blast-db.sh). BLAST itself runs in `ferrum`.
+  blast:
+    # BLAST+ 2.17.0 (NCBI release 2025-07-22); Docker Hub ncbi/blast:2.17.0
+    image: ncbi/blast:2.17.0@sha256:81f118d2e4f7e11494d27fdbb99c9430423105afff50c4ae158db41d58a3fc57
+    profiles: ["tools"]
+    volumes:
+      - blast_data:/blast/db
+
 volumes:
+  ferrum_data:
   ferrum_drs_data:
+  blast_data:
+  drs_migrate:
   postgres_data:
   ollama_data:

@@ -1,17 +1,10 @@
 FROM python:3.12-slim
 WORKDIR /app
+# BLAST and Nextflow run on Ferrum's WES (deploy/compute/Dockerfile), not here.
 RUN apt-get update && apt-get install -y \
     gcc g++ \
-    ncbi-blast+ \
-    curl \
-    default-jre-headless && \
+    curl && \
     rm -rf /var/lib/apt/lists/*
-
-# Nextflow pinned release (no curl|bash). Bump with a reviewed GitHub release tag.
-ARG NEXTFLOW_VERSION=24.10.6
-RUN curl -fsSL "https://github.com/nextflow-io/nextflow/releases/download/v${NEXTFLOW_VERSION}/nextflow" \
-    -o /usr/local/bin/nextflow && \
-    chmod +x /usr/local/bin/nextflow
 
 COPY requirements.lock .
 RUN pip install --no-cache-dir --require-hashes --no-deps \

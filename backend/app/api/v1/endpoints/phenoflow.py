@@ -1,9 +1,10 @@
 """PhenoFlow API endpoints (Search-to-Execution bridge)."""
 
+import asyncio
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,7 +13,6 @@ from app.core.database import get_db
 from app.core.isolation import apply_scope, get_scope_filter
 from app.models.phenoflow_run import PhenoFlowRun
 from app.models.phenoflow_run_item import PhenoFlowRunItem
-from app.models.workflow_run import WorkflowRun
 from app.schemas.phenoflow import (
     PhenoFlowRunDetailResponse,
     PhenoFlowRunListItem,
@@ -21,6 +21,8 @@ from app.schemas.phenoflow import (
     PhenoFlowRunResponse,
 )
 from app.schemas.wes import State
+from app.services import ferrum_wes
+from app.services.ferrum_passport import ferrum_bearer
 from app.services.phenoflow_service import submit_pheno_flow_run
 
 logger = logging.getLogger(__name__)
@@ -30,12 +32,15 @@ router = APIRouter(prefix="/phenoflow", tags=["phenoflow"])
 
 @router.post("/runs", response_model=PhenoFlowRunResponse, status_code=status.HTTP_201_CREATED)
 async def create_pheno_flow_run(
+    request: Request,
     body: PhenoFlowRunRequest,
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user),
 ) -> PhenoFlowRunResponse:
-    """Submit a PhenoFlow run (match Phenopackets -> resolve DRS -> submit WES)."""
-    response = await submit_pheno_flow_run(db, body, current_user=current_user)
+    """Submit a PhenoFlow run (match Phenopackets -> resolve DRS -> submit to Ferrum's WES)."""
+    response = await submit_pheno_flow_run(
+        db, body, current_user=current_user, bearer=ferrum_bearer(request)
+    )
     await db.commit()
     return response
 
@@ -77,6 +82,7 @@ async def list_pheno_flow_runs(
     status_code=status.HTTP_200_OK,
 )
 async def get_pheno_flow_run(
+    request: Request,
     phenoflow_run_id: str,
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user),
@@ -102,13 +108,20 @@ async def get_pheno_flow_run(
     items_r = await db.execute(items_stmt)
     items = list(items_r.scalars().all())
 
-    wes_run_ids = [i.wes_run_id for i in items if i.wes_run_id is not None]
+    # Live state from Ferrum's WES (as the caller); the snapshot when Ferrum does not answer.
+    wes_run_ids = sorted({str(i.wes_run_id) for i in items if i.wes_run_id is not None})
     wes_map: dict[str, str] = {}
-    if wes_run_ids:
-        wes_stmt = select(WorkflowRun).where(WorkflowRun.run_id.in_(wes_run_ids))
-        wes_r = await db.execute(wes_stmt)
-        for wr in wes_r.scalars().all():
-            wes_map[str(wr.run_id)] = wr.state
+    if wes_run_ids and ferrum_wes.ferrum_wes_configured():
+        bearer = ferrum_bearer(request)
+        limit = asyncio.Semaphore(8)
+
+        async def _state(run_id: str) -> tuple[str, str]:
+            async with limit:
+                return run_id, await ferrum_wes.get_state(bearer=bearer, run_id=run_id)
+
+        for run_id, state in await asyncio.gather(*(_state(r) for r in wes_run_ids)):
+            if state != "UNKNOWN":
+                wes_map[run_id] = state
 
     def _state_from_item(item: PhenoFlowRunItem) -> str:
         if item.wes_run_id is None:

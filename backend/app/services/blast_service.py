@@ -1,7 +1,13 @@
-"""BLAST search via direct binary (WES workflow_url='blast') and Biopython parsing."""
+"""BLAST search as a run on Ferrum's WES (Ferrum ADR-043 profile ``compute``).
+
+BRA submits ``pipelines/blast/blast.nf`` (in the compute image at
+``/opt/bra/workflows/blast.nf``) with the query as a ``workflow_attachment`` and reads
+``results.xml`` back through Ferrum's WES API. BRA runs no BLAST binary itself.
+"""
 
 import logging
 import os
+import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
@@ -14,10 +20,7 @@ from app.core.isolation import apply_scope, get_scope_filter
 from app.core.profile import is_demo_profile
 from app.models.paper import Paper
 from app.schemas.blast import HSP, BLASTHit, BLASTParams, BLASTResults, BLASTStatistics
-from app.schemas.wes import RunRequest, State
-from app.services.wes_service import create_run as wes_create_run
-from app.services.wes_service import get_run as wes_get_run
-from app.services.wes_service import resolve_blast_database
+from app.services import ferrum_wes
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +29,43 @@ TESTING_MODE = os.environ.get("TESTING") == "1"
 if not TESTING_MODE and not is_demo_profile():
     # Biopython is the local-install parser. The demo image does not ship it.
     from Bio.Blast import NCBIXML
+
+ALLOWED_BLAST_PROGRAMS = frozenset({"blastn", "blastp", "blastx", "tblastn", "tblastx"})
+ALLOWED_BLAST_DATABASES = frozenset(
+    {
+        "nt",
+        "nr",
+        "swissprot",
+        "pdbaa",
+        "pdbnt",
+        "refseq_rna",
+        "refseq_protein",
+        "env_nt",
+        "env_nr",
+        "tsa_nt",
+        "16S_ribosomal_RNA",  # offered by setup-blast-db.sh
+    }
+)
+
+
+def allowed_blast_databases() -> frozenset[str]:
+    """Built-in names plus BLAST_EXTRA_DATABASES (comma-separated, e.g. a local custom DB)."""
+    extra = {
+        name.strip()
+        for name in (get_settings().blast_extra_databases or "").split(",")
+        if name.strip()
+    }
+    return ALLOWED_BLAST_DATABASES | frozenset(extra)
+
+
+def resolve_blast_database(name_or_path: str) -> str:
+    """Return an allowlisted BLAST database name (never a user-controlled path)."""
+    raw = (name_or_path or "nt").strip()
+    base = Path(raw).name
+    allowed = allowed_blast_databases()
+    if not base or base not in allowed:
+        raise ValueError(f"BLAST database {base!r} is not allowlisted. Allowed: {sorted(allowed)}")
+    return base
 
 
 def _query_to_fasta(query: str) -> bytes:
@@ -43,6 +83,21 @@ def _query_to_fasta(query: str) -> bytes:
     return (header + "\n" + "\n".join(lines) + "\n").encode("utf-8")
 
 
+def _program_for(params: BLASTParams, fasta: bytes) -> str:
+    """blastn for nucleotides, blastp for proteins (sequence_type, or auto from the letters)."""
+    kind = (params.sequence_type or "auto").lower()
+    if kind == "protein":
+        return "blastp"
+    if kind == "nucleotide":
+        return "blastn"
+    seq = "".join(
+        line.strip()
+        for line in fasta.decode("utf-8", "replace").splitlines()
+        if not line.startswith(">")
+    )[:5000]
+    return "blastp" if any(c not in "ACGTUNacgtun-" for c in seq) else "blastn"
+
+
 async def run_blast_search(
     db: AsyncSession,
     query: str,
@@ -50,36 +105,34 @@ async def run_blast_search(
     params: BLASTParams,
     *,
     current_user: dict[str, Any],
+    bearer: str | None,
 ) -> str:
-    """Start a BLAST search via direct binary (WES run with workflow_url='blast'). Returns run_id.
+    """Submit BLAST to Ferrum's WES as the caller. Returns Ferrum's run id.
 
-    BLAST runs in the background; use get_blast_results(run_id) after
-    the run is COMPLETE (poll GET /api/v1/blast/results/{run_id}).
-    Requires BLAST DB to be installed (see docs/TOOLS-SETUP.md).
+    Poll GET /api/v1/blast/results/{run_id}; results load once the run is COMPLETE.
+    The BLAST database must be on the BLAST volume Ferrum mounts (docs/TOOLS-SETUP.md).
     """
+    del db, current_user  # the run belongs to the caller on Ferrum (token forwarded)
     fasta_bytes = _query_to_fasta(query)
-    program = "blastn"
     db_name = resolve_blast_database(database)
-
-    workflow_params: dict[str, str | float | int | None] = {
-        "database": db_name,
-        "evalue": params.evalue,
-        "max_hits": params.max_hits,
-        "program": program,
-    }
-
-    request = RunRequest(
-        workflow_type="BLAST",
-        workflow_type_version="1.0",
-        workflow_url="blast",
-        workflow_params=workflow_params,
-        workflow_engine="blast",
+    program = _program_for(params, fasta_bytes)
+    if program not in ALLOWED_BLAST_PROGRAMS:
+        raise ValueError(f"Unsupported BLAST program: {program!r}")
+    return await ferrum_wes.submit_run(
+        bearer=bearer,
+        workflow_url=get_settings().blast_workflow_url,
+        workflow_type="NFL",
+        workflow_type_version="24.10",
+        workflow_params={
+            "query": "query.fasta",
+            "database": db_name,
+            "program": program,
+            "evalue": params.evalue,
+            "max_hits": params.max_hits,
+        },
+        tags={"bra_feature": "blast"},
+        attachments=[("query.fasta", fasta_bytes)],
     )
-    attachments = [("query.fasta", fasta_bytes)]
-    run_id = await wes_create_run(
-        db, request, workflow_attachments=attachments, current_user=current_user
-    )
-    return str(run_id)
 
 
 def _parse_blast_xml(xml_path: Path) -> BLASTResults:
@@ -180,11 +233,11 @@ def _parse_blast_xml(xml_path: Path) -> BLASTResults:
                             align_length=getattr(hsp, "align_length", None),
                             query_start=hsp.query_start,
                             query_end=hsp.query_end,
-                            hit_start=hsp.hit_start,
-                            hit_end=hsp.hit_end,
+                            hit_start=getattr(hsp, "sbjct_start", None),
+                            hit_end=getattr(hsp, "sbjct_end", None),
                             query=getattr(hsp, "query", None),
                             match=getattr(hsp, "match", None),
-                            hit=getattr(hsp, "hit", None),
+                            hit=getattr(hsp, "sbjct", None),
                         )
                     )
                 hit_id = getattr(alignment, "hit_id", alignment.accession) or alignment.accession
@@ -205,30 +258,37 @@ def _parse_blast_xml(xml_path: Path) -> BLASTResults:
 
 
 async def get_blast_results(
-    db: AsyncSession, run_id: str, *, current_user: dict[str, Any]
+    db: AsyncSession, run_id: str, *, current_user: dict[str, Any], bearer: str | None
 ) -> BLASTResults:
-    """Load BLAST results for a WES run_id: read results.xml from run dir and parse with Biopython.
+    """Load BLAST results of a Ferrum WES run: results.xml from the run's outputs.
 
     Raises:
-        ValueError: If run not found or not COMPLETE.
-        FileNotFoundError: If results.xml missing.
+        ValueError: If the run is not found or not COMPLETE.
+        FileNotFoundError: If the run has no results.xml.
     """
-    run = await wes_get_run(db, run_id, current_user=current_user)
-    if not run:
-        raise ValueError(f"Run not found: {run_id}")
-    if run.state != State.COMPLETE.value:
-        raise ValueError(f"Run not complete (state={run.state}); poll status first.")
-
-    settings = get_settings()
-    run_dir = Path(settings.wes_work_dir) / run_id
-    xml_path = run_dir / "results.xml"
-    if not xml_path.exists():
-        raise FileNotFoundError(f"BLAST results not found: {xml_path}")
-
-    results = _parse_blast_xml(xml_path)
+    del db, current_user
+    try:
+        run = await ferrum_wes.get_run(bearer=bearer, run_id=run_id)
+    except ferrum_wes.FerrumWesError as exc:
+        if exc.status_code in (403, 404):
+            raise ValueError(f"Run not found: {run_id}") from exc
+        raise
+    state = run.get("state")
+    if state != "COMPLETE":
+        raise ValueError(f"Run not complete (state={state}); poll status first.")
+    entry = ferrum_wes.find_output(run, "results.xml")
+    if not entry or not entry.get("file_id"):
+        raise FileNotFoundError(f"BLAST results not found in run {run_id}")
+    xml = await ferrum_wes.download_output(
+        bearer=bearer, run_id=run_id, file_id=str(entry["file_id"])
+    )
+    with tempfile.TemporaryDirectory(prefix="bra-blast-") as tmp:
+        xml_path = Path(tmp) / "results.xml"
+        xml_path.write_bytes(xml)
+        results = _parse_blast_xml(xml_path)
     results.run_id = run_id
-    if run.outputs:
-        results.raw_outputs = run.outputs
+    if run.get("outputs"):
+        results.raw_outputs = run["outputs"]
     return results
 
 

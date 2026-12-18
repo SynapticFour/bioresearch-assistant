@@ -269,23 +269,23 @@ class Settings(BaseSettings):
         ),
     )
 
-    # GA4GH WES (Phase 3)
-    wes_work_dir: str = Field(
-        default="/tmp/wes",
-        description="Base directory for WES workflow run working files (e.g. /tmp/wes/{run_id}/)",
-    )
-    wes_subprocess_timeout_seconds: float | None = Field(
-        default=None,
+    # BLAST runs on Ferrum's WES (profile `compute`); BRA has no workflow engine of its own.
+    blast_workflow_url: str = Field(
+        default="file:///opt/bra/workflows/blast.nf",
         description=(
-            "Optional wall-clock limit for Nextflow subprocess communicate(); "
-            "None = no limit (long HPC-style runs). Set e.g. 86400 for 24h cap."
+            "workflow_url BRA submits for BLAST (pipelines/blast/blast.nf in the compute image)"
         ),
+        validation_alias="BLAST_WORKFLOW_URL",
     )
-
-    # BLAST pipeline (Nextflow path; default: pipelines/blast/blast_search.nf from project root)
-    blast_workflow_path: str | None = Field(
+    blast_db_dir: str = Field(
+        default="/blast/db",
+        description="BLAST database volume as BRA sees it (read-only; Ferrum runs BLAST)",
+        validation_alias="BLAST_DB_DIR",
+    )
+    blast_extra_databases: str | None = Field(
         default=None,
-        description="Path to blast_search.nf; if unset, resolved from backend parent.",
+        description="Comma-separated BLAST database names allowed besides the NCBI ones",
+        validation_alias="BLAST_EXTRA_DATABASES",
     )
 
     # GA4GH DRS v1.3 (data repository: object_id -> files under this path)
@@ -370,23 +370,6 @@ class Settings(BaseSettings):
         default="user",
         description="Data isolation: user (own only), team (institution), open (all)",
     )
-    wes_allow_remote_workflows: bool = Field(
-        default=False,
-        description=(
-            "Allow Nextflow to fetch http(s) workflow_url values. Off by default; "
-            "HelixTest TRS stubs and local *.nf / allowlisted names still work."
-        ),
-        validation_alias="WES_ALLOW_REMOTE_WORKFLOWS",
-    )
-    wes_allowed_workflow_hosts: Annotated[list[str], NoDecode] = Field(
-        default_factory=list,
-        description=(
-            "Hostnames remote workflows may come from. Required when remote workflows are "
-            "enabled: an empty list allows no remote host."
-        ),
-        validation_alias="WES_ALLOWED_WORKFLOW_HOSTS",
-    )
-
     # MII-KDS / FHIR export (FDPG/DIZ-oriented defaults; override via env)
     mii_kds_release: str = Field(
         default="2026",
@@ -545,11 +528,6 @@ class Settings(BaseSettings):
             )
             return "user"
         return mode
-
-    @field_validator("wes_allowed_workflow_hosts", mode="before")
-    @classmethod
-    def parse_workflow_hosts(cls, v: str | list[str]) -> list[str]:
-        return [h.lower() for h in _str_list(v)]
 
     @field_validator("ga4gh_visa_issuers", mode="before")
     @classmethod

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 from unittest.mock import AsyncMock
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 from sqlalchemy import delete, select
@@ -96,9 +96,9 @@ async def test_submit_pheno_flow_run_submits_matching_pairs(
         lambda object_id, access_id: access if object_id == "asset-1.bam" else None,
     )
 
-    wes_uuid = uuid4()
+    wes_uuid = "01FERRUMWESRUN0000000000AB"  # Ferrum run ids are ULIDs
     create_run_mock: AsyncMock = AsyncMock(return_value=wes_uuid)
-    monkeypatch.setattr("app.services.phenoflow_service.create_wes_run", create_run_mock)
+    monkeypatch.setattr("app.services.phenoflow_service.ferrum_wes.submit_run", create_run_mock)
 
     req = PhenoFlowRunRequest(
         hpo_terms=["HP:0001250"],
@@ -113,8 +113,17 @@ async def test_submit_pheno_flow_run_submits_matching_pairs(
         },
     )
 
-    resp = await submit_pheno_flow_run(db_session, req, current_user=mock_current_user)
+    resp = await submit_pheno_flow_run(
+        db_session, req, current_user=mock_current_user, bearer="tok-a"
+    )
 
+    kw = create_run_mock.call_args.kwargs
+    assert kw["bearer"] == "tok-a"
+    assert kw["workflow_params"] == {
+        "input_bam": "http://drs.example/stream/asset-1.bam",
+        "sample_id": "pp-1",
+    }
+    assert kw["tags"]["pseudonym_id"] == "pp-1"
     assert resp.matched_count == 1
     assert resp.submitted_count == 1
     assert resp.errors == []
@@ -169,7 +178,7 @@ async def test_submit_pheno_flow_run_records_drs_errors_as_items(
         lambda object_id, access_id: None,
     )
     create_run_mock: AsyncMock = AsyncMock()
-    monkeypatch.setattr("app.services.phenoflow_service.create_wes_run", create_run_mock)
+    monkeypatch.setattr("app.services.phenoflow_service.ferrum_wes.submit_run", create_run_mock)
 
     req = PhenoFlowRunRequest(
         hpo_terms=["HP:0001250"],
