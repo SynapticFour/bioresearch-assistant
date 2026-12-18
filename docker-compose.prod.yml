@@ -21,7 +21,7 @@ services:
   # BRA forwards the caller's token, Ferrum enforces ISOLATION_MODE per object owner.
   # Old local DRS data: backend/scripts/import_drs_to_ferrum.py (see INSTALLATION.md).
   ferrum-drs:
-    image: ${FERRUM_DRS_IMAGE:-ghcr.io/synapticfour/ferrum:v0.5.1-drs@sha256:5dce43aaf12836106f59900b85e29db4161970b6ace550a45ef477ccb4626c3e}
+    image: ${FERRUM_DRS_IMAGE:-ghcr.io/synapticfour/ferrum:v0.5.2-drs@sha256:9784e0986f2dabd413d2878d7e91d3083a8e7461fb16e146198eccd9157deee4}
     environment:
       FERRUM_BIND: 0.0.0.0:8080
       FERRUM_DATABASE__DRIVER: sqlite
