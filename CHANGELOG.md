@@ -7,9 +7,13 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+## [0.2.18] - 2026-12-18
+
+BRA's DRS is now Ferrum's `drs` profile. Upgrade note: existing DRS objects stay in BRA's old storage until you run `backend/scripts/import_drs_to_ferrum.py --apply` (dry run without `--apply`). Production compose needs `FERRUM_DRS_ADMIN_SECRET` and the OIDC settings.
+
 - **DRS: Ferrum's `drs` image is BRA's DRS (Ferrum ADR-043 step 5).** The compose files start a `ferrum-drs` service (SQLite, own volume, only reachable from BRA) and point `FERRUM_DRS_URL` at it unless `.env` sets another Ferrum. BRA forwards the caller's token. Ferrum records owner and team per object and enforces `ISOLATION_MODE` itself, with the same OIDC settings and team rule. `POST /api/v1/drs/ingest/path` uploads the server-side file to Ferrum as the caller. New `backend/scripts/import_drs_to_ferrum.py` moves old local DRS data with owners, aliases and SHA-256 checks; it defaults to a dry run and resumes after interruption. See `docs/ISOLATION-MODES.md`. Needs Ferrum v0.5.1 (`drs` image, owner isolation).
 - **`docker-compose.prod.yml`: the backend now gets the OIDC settings, `PASSPORT_AUDIENCE` and `ISOLATION_MODE`.** Before, the production compose passed none of them, so a production backend could not start. The production DRS also had no volume.
-- **Pins: Ferrum v0.5.1, Solum v0.1.4, HelixTest v0.2.2** in `VERSIONS.lock`. Ferrum v0.5.0 removed its deprecated `/ga4gh` aliases; BRA's proxy already uses Ferrum's `/api/v1/drs` since v0.2.17. The compose files pin `ghcr.io/synapticfour/ferrum:v0.5.1-drs@sha256:5dce43aa…`.
+- **Pins: Ferrum v0.5.1, Solum v0.1.5, HelixTest v0.2.3** in `VERSIONS.lock`. Ferrum v0.5.0 removed its deprecated `/ga4gh` aliases; BRA's proxy already uses Ferrum's `/api/v1/drs` since v0.2.17. The compose files pin `ghcr.io/synapticfour/ferrum:v0.5.1-drs@sha256:5dce43aa…`.
 
 ## [0.2.17] - 2026-12-16
 
