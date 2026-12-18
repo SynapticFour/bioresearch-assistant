@@ -1,5 +1,5 @@
 diff --git a/helixtest/crates/framework/src/drs.rs b/helixtest/crates/framework/src/drs.rs
-index 7e2d003..a833044 100644
+index b2d6dbf..c756af0 100644
 --- a/helixtest/crates/framework/src/drs.rs
 +++ b/helixtest/crates/framework/src/drs.rs
 @@ -205,7 +205,7 @@ enum ObjectGet {
@@ -11,7 +11,7 @@ index 7e2d003..a833044 100644
      let status = resp.status().as_u16();
      if status == 404 {
          return Ok(ObjectGet::NotFound { status });
-@@ -225,7 +225,7 @@ async fn level0_reachable(
+@@ -226,7 +226,7 @@ async fn level0_reachable(
      fixture: &DrsTestFixture,
  ) -> TestCaseResult {
      let url = object_url(cfg, &fixture.object_id);
@@ -20,26 +20,26 @@ index 7e2d003..a833044 100644
      match &send {
          Ok(resp) if resp.status().as_u16() == 404 => {
              return skip_fixture(
-@@ -510,7 +510,7 @@ async fn checksum_against_bytes(
+@@ -511,7 +511,7 @@ async fn checksum_against_bytes(
  }
  
  async fn download_capped(client: &HttpClient, url: &str, limit: usize) -> Result<Vec<u8>> {
--    let resp = client.inner().get(url).send().await?;
-+    let resp = client.get_builder(url).send().await?;
+-    let resp = client.downloads().get(url).send().await?;
++    let resp = client.download_builder(url).send().await?;
      if !resp.status().is_success() {
          anyhow::bail!(
              "Failed to download DRS object for checksum validation: {}",
-@@ -620,8 +620,7 @@ async fn level2_range_request(
+@@ -621,8 +621,7 @@ async fn level2_range_request(
  async fn range_protocol(client: &HttpClient, v: &Value) -> Result<()> {
      let access_url = first_access_url(v)?;
      let resp = client
--        .inner()
+-        .downloads()
 -        .get(access_url)
-+        .get_builder(access_url)
++        .download_builder(access_url)
          .header("Range", "bytes=0-1023")
          .send()
          .await?;
-@@ -667,7 +666,7 @@ async fn level5_invalid_id_404(
+@@ -668,7 +667,7 @@ async fn level5_invalid_id_404(
  ) -> TestCaseResult {
      let unknown = fixture.unknown_object_id();
      let url = object_url(cfg, &unknown);
