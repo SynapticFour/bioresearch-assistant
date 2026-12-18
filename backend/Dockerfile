@@ -24,7 +24,7 @@ SentenceTransformer('sentence-transformers/paraphrase-multilingual-mpnet-base-v2
 print('Embedding model downloaded.')\
 "
 COPY . .
-ARG APP_VERSION=0.2.17
+ARG APP_VERSION=0.2.18
 ENV APP_VERSION=${APP_VERSION}
 EXPOSE 8000
 
