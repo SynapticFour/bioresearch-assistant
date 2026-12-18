@@ -15,7 +15,7 @@ In diesem Repo sind (mindestens) folgende GA4GH-relevanten Bereiche implementier
 
 2. **GA4GH WES v1 (Workflow Execution Service)**
    - Basis-Path: `/ga4gh/wes/v1`
-   - Implementiert in: `backend/app/api/v1/endpoints/wes.py`
+   - Implementiert von Ferrum (`compute`-Profil, ADR-043); BRA leitet `/ga4gh/wes/v1` mit dem Token des Users an `FERRUM_WES_URL` weiter. Der Conformance-Job `helixtest-ga4gh` startet dafür das Ferrum-compute-Image.
    - Typische Operationen: `GET /service-info`, `GET /runs`, `POST /runs`, `GET /runs/{run_id}/status`, `POST /runs/{run_id}/cancel`, `GET /runs/{run_id}`
 
 3. **GA4GH Phenopackets v2 (Patienten-Phänotypen, Spec-kompatible Struktur)**
@@ -163,10 +163,8 @@ pytest \
   tests/test_drs_endpoints.py \
   tests/test_drs_endpoint_extended.py \
   tests/test_drs_service.py \
-  tests/test_wes_api.py \
-  tests/test_wes_service.py \
-  tests/test_wes_service_extended.py \
-  tests/test_wes_service_workflows.py \
+  tests/test_blast_service.py \
+  tests/test_phenoflow_service.py \
   tests/test_phenopackets.py \
   tests/test_auth.py \
   -v \

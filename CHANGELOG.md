@@ -7,6 +7,17 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+BRA's workflows now run on Ferrum's `compute` profile, the same way DRS runs on Ferrum (Ferrum ADR-043 phase 3). BRA has no WES of its own any more. Upgrade note: the compose service `ferrum-drs` (SQLite) is replaced by `ferrum` (compute, Postgres `ferrum-db`), which serves DRS and WES. Objects stored with v0.2.18 stay in the old volume until you run `docker compose --profile migrate run --rm drs-migrate --apply` (dry run without `--apply`; start `ferrum-drs-legacy` first). BLAST databases move to the volume `blast_data` (`./setup-blast-db.sh`).
+
+- **WES: Ferrum's `compute` image is BRA's WES.** The compose files start `ferrum` from `bioresearch-assistant-compute` (Ferrum compute plus BLAST+ and `blast.nf`, built from `deploy/compute/Dockerfile`) and set `FERRUM_WES_URL`. BLAST and PhenoFlow submit their runs with the user's token; Ferrum runs Nextflow in its container, keeps runs per owner and accepts only workflows under `FERRUM_WES_ALLOWED_WORKFLOW_SOURCES` (`file:///opt/bra/workflows/`). `/ga4gh/wes/v1` is proxied to Ferrum; without `FERRUM_WES_URL` or a service registry it answers 503, and `/api/v1/health` reports `ga4gh_backend.wes: none`.
+- **BLAST runs as a WES run.** `POST /api/v1/blast/search` submits `BLAST_WORKFLOW_URL` with the query as a workflow attachment; results are read from the run's `results.xml` output in Ferrum. New `pipelines/blast/blast.nf` checks program, database and query names and refuses anything else. New settings `BLAST_WORKFLOW_URL`, `BLAST_DB_DIR`, `BLAST_EXTRA_DATABASES` (`16S_ribosomal_RNA` is now allowed by default).
+- **Fix: the Biopython BLAST parser read fields that `NCBIXML` does not have** (`hit_start`, `hit_end`, `hit`; NCBIXML names them `sbjct_*`), so real results failed with 500. A test now parses real `blastn` output with both parsers.
+- **PhenoFlow** stores Ferrum's run ids (migration `012`, `phenoflow_run_items.wes_run_id` becomes text; earlier UUIDs stay valid) and reads run state live from Ferrum.
+- **Removed:** BRA's Python WES (`app/services/wes_service.py`, `/ga4gh/wes/v1` endpoints, Nextflow and BLAST+ in the backend image, `pipelines/blast/blast_search.nf`) and the settings `WES_WORK_DIR`, `WES_SUBPROCESS_TIMEOUT_SECONDS`, `BLAST_WORKFLOW_PATH`, `WES_ALLOW_REMOTE_WORKFLOWS`, `WES_ALLOWED_WORKFLOW_HOSTS`. The table `workflow_runs` stays in the database, unused.
+- **New `backend/scripts/migrate_ferrum_drs.py`** copies DRS objects from v0.2.18's Ferrum to the compute Ferrum with owners, aliases (including the old id) and SHA-256 checks; dry run by default, resumes from its map file.
+- **Conformance:** `helixtest-ga4gh` runs HelixTest's WES checks through BRA's proxy against Ferrum's compute image.
+- **Release:** a second image, `ghcr.io/synapticfour/bioresearch-assistant-compute`.
+
 - **Pins: Ferrum v0.5.2.** The compose files use `ghcr.io/synapticfour/ferrum:v0.5.2-drs@sha256:9784e098…`; `VERSIONS.lock` names v0.5.2 (`beae0fc`). The `drs` profile is unchanged in v0.5.2.
 
 ## [0.2.18] - 2026-12-18

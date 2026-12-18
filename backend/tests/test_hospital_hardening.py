@@ -5,8 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.core.config import Settings, get_settings
-from app.schemas.wes import RunRequest
-from app.services import wes_service
+from app.services import blast_service
 
 OWNER_A = {"sub": "user-a", "email": "a@uk-example.de", "roles": ["researcher"]}
 OWNER_B = {"sub": "user-b", "email": "b@uk-example.de", "roles": ["researcher"]}
@@ -55,54 +54,11 @@ def test_assert_runtime_hardened_rejects_missing_oidc(monkeypatch) -> None:
 
 def test_blast_database_allowlist_rejects_path() -> None:
     with pytest.raises(ValueError, match="allowlisted"):
-        wes_service.resolve_blast_database("/etc/passwd")
+        blast_service.resolve_blast_database("/etc/passwd")
     with pytest.raises(ValueError, match="allowlisted"):
-        wes_service.resolve_blast_database("nt; cat /etc/shadow")
-    assert wes_service.resolve_blast_database("nt") == "nt"
-    assert wes_service.resolve_blast_database("/blast/db/swissprot") == "swissprot"
-
-
-def test_local_nf_must_be_basename() -> None:
-    wes_service._validate_workflow_url("main.nf")
-    with pytest.raises(ValueError, match="basename"):
-        wes_service._validate_workflow_url("../evil.nf")
-    with pytest.raises(ValueError, match="basename"):
-        wes_service._validate_workflow_url("subdir/pipeline.nf")
-
-
-def test_helixtest_trs_disabled_outside_conformance(monkeypatch) -> None:
-    monkeypatch.setattr(wes_service, "_helixtest_stubs_enabled", lambda: False)
-    with pytest.raises(ValueError, match="HelixTest TRS stubs are disabled"):
-        wes_service._validate_workflow_url(wes_service.HELIXTEST_TRS_ECHO)
-
-
-@pytest.mark.asyncio
-async def test_create_run_requires_user_outside_open(db_session, mocker) -> None:
-    mocker.patch("app.services.wes_service.current_isolation_mode", return_value="user")
-    req = RunRequest(
-        workflow_url="main.nf",
-        workflow_type="NEXTFLOW",
-        workflow_type_version="1.0",
-    )
-    with pytest.raises(ValueError, match="Authenticated user required"):
-        await wes_service.create_run(db_session, req)
-
-
-@pytest.mark.asyncio
-async def test_wes_run_not_visible_to_other_user(db_session, mocker, tmp_path) -> None:
-    mocker.patch("app.services.wes_service.get_settings").return_value.wes_work_dir = str(tmp_path)
-    mocker.patch("app.services.wes_service.current_isolation_mode", return_value="user")
-    req = RunRequest(
-        workflow_url="main.nf",
-        workflow_type="NEXTFLOW",
-        workflow_type_version="1.0",
-    )
-    run_id = await wes_service.create_run(db_session, req, current_user=OWNER_A)
-    await db_session.flush()
-    own = await wes_service.get_run(db_session, str(run_id), current_user=OWNER_A)
-    other = await wes_service.get_run(db_session, str(run_id), current_user=OWNER_B)
-    assert own is not None
-    assert other is None
+        blast_service.resolve_blast_database("nt; cat /etc/shadow")
+    assert blast_service.resolve_blast_database("nt") == "nt"
+    assert blast_service.resolve_blast_database("/blast/db/swissprot") == "swissprot"
 
 
 @pytest.mark.asyncio

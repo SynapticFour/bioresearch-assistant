@@ -54,7 +54,7 @@ async def test_health_returns_healthy_status(health_client):
     assert "version" in data
     assert "features" in data
     assert data["features"]["embeddings"] is False
-    assert data["ga4gh_backend"] == {"drs": "local", "wes": "local"}
+    assert data["ga4gh_backend"] == {"drs": "local", "wes": "none"}
     assert "llm" in data
     assert "options" in data["llm"]
     assert data["llm"]["header"] == "X-BRA-LLM"

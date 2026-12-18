@@ -18,7 +18,7 @@ import logging
 import re
 from datetime import UTC, datetime
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from sqlalchemy import String, cast, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,8 +35,8 @@ from app.schemas.phenoflow import (
     PhenopacketAssetFileType,
 )
 from app.schemas.wes import RunRequest, State
+from app.services import ferrum_wes
 from app.services.drs_service import get_access_url
-from app.services.wes_service import create_run as create_wes_run
 
 logger = logging.getLogger(__name__)
 
@@ -156,6 +156,7 @@ async def submit_pheno_flow_run(
     request: PhenoFlowRunRequest,
     *,
     current_user: dict,
+    bearer: str | None = None,
 ) -> PhenoFlowRunResponse:
     """Execute PhenoFlow v0.1: match phenopackets, resolve DRS, submit WES."""
 
@@ -325,7 +326,7 @@ async def submit_pheno_flow_run(
                 tags=wes_tags,
             )
             try:
-                wes_run_id = await _submit_wes_run(db, run_req, current_user=current_user)
+                wes_run_id = await _submit_wes_run(run_req, bearer=bearer)
             except Exception as e:  # noqa: BLE001
                 err = (
                     "WES submission failed for "
@@ -393,12 +394,13 @@ async def submit_pheno_flow_run(
     )
 
 
-async def _submit_wes_run(
-    db: AsyncSession, run_req: RunRequest, *, current_user: dict[str, Any]
-) -> UUID:
-    """Submit a WES run and return its UUID."""
-    wes_run_id = await create_wes_run(
-        db, run_req, workflow_attachments=None, current_user=current_user
+async def _submit_wes_run(run_req: RunRequest, *, bearer: str | None) -> str:
+    """Submit the run to Ferrum's WES as the caller; returns Ferrum's run id."""
+    return await ferrum_wes.submit_run(
+        bearer=bearer,
+        workflow_url=run_req.workflow_url,
+        workflow_type=run_req.workflow_type,
+        workflow_type_version=run_req.workflow_type_version,
+        workflow_params=run_req.workflow_params or {},
+        tags={str(k): str(v) for k, v in (run_req.tags or {}).items()},
     )
-    # create_wes_run writes WorkflowRun row + schedules background task but doesn't commit.
-    return UUID(str(wes_run_id))

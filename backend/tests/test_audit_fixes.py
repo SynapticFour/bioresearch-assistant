@@ -1,4 +1,4 @@
-"""Regression tests for the Python audit fixes (auth, WES, DRS, FAIR, health)."""
+"""Regression tests for the Python audit fixes (auth, BLAST, DRS, FAIR, health)."""
 
 from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -7,10 +7,9 @@ import pytest
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 
-from app.core.config import get_settings
 from app.services.auth_service import extract_roles
+from app.services.blast_service import ALLOWED_BLAST_PROGRAMS
 from app.services.fair_export_service import FAIRExportService
-from app.services.wes_service import ALLOWED_BLAST_PROGRAMS, _validate_workflow_url
 
 
 @pytest.mark.asyncio
@@ -78,15 +77,6 @@ def test_blast_program_allowlist() -> None:
     assert "blastn" in ALLOWED_BLAST_PROGRAMS
     assert "python" not in ALLOWED_BLAST_PROGRAMS
     assert "/bin/sh" not in ALLOWED_BLAST_PROGRAMS
-
-
-def test_wes_remote_url_allowed_with_host_allowlist(monkeypatch) -> None:
-    settings = get_settings()
-    monkeypatch.setattr(settings, "wes_allow_remote_workflows", True)
-    monkeypatch.setattr(settings, "wes_allowed_workflow_hosts", ["workflows.example.org"])
-    _validate_workflow_url("https://workflows.example.org/main.nf")
-    with pytest.raises(ValueError, match="allowlisted"):
-        _validate_workflow_url("https://evil.example/main.nf")
 
 
 @pytest.mark.asyncio
@@ -304,28 +294,6 @@ def test_drs_list_pagination(tmp_path, monkeypatch) -> None:
     assert len(page) == 1
     full = drs_service.list_objects(current_user=owner)
     assert len(full) == 3
-
-
-@pytest.mark.asyncio
-async def test_kill_run_process_uses_pid_file(tmp_path, monkeypatch) -> None:
-    """Same-host cancel kills via executor.pid when this worker has no handle."""
-    import signal
-
-    from app.services import wes_service
-
-    monkeypatch.setattr(wes_service, "_run_dir", lambda run_id: tmp_path / run_id)
-    run_id = "run-pid"
-    (tmp_path / run_id).mkdir()
-    (tmp_path / run_id / "executor.pid").write_text("4242")
-    killed: list[tuple[int, int]] = []
-    monkeypatch.setattr(
-        wes_service.os,
-        "kill",
-        lambda pid, sig: killed.append((pid, sig)),
-    )
-    await wes_service._kill_run_process(run_id)
-    assert killed == [(4242, signal.SIGKILL)]
-    assert not (tmp_path / run_id / "executor.pid").exists()
 
 
 def test_phenopacket_hpo_conditions_sqlite_uses_contains() -> None:

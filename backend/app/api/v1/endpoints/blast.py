@@ -2,8 +2,6 @@
 
 import logging
 import os
-import shutil
-import subprocess
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +18,7 @@ from app.schemas.blast import (
     BLASTSearchResponse,
     PaperRef,
 )
+from app.services import ferrum_wes
 from app.services.allowlist_blast import (
     allowlisted_results,
     normalized_sequence,
@@ -30,7 +29,7 @@ from app.services.blast_service import (
     get_blast_results,
     run_blast_search,
 )
-from app.services.ferrum_passport import passport_from_request
+from app.services.ferrum_passport import ferrum_bearer, passport_from_request
 
 logger = logging.getLogger(__name__)
 
@@ -55,38 +54,18 @@ async def blast_db_status(
                 "blastn against a DRS FASTA the passport can read. nt and nr are not mounted."
             ),
         }
-    if not shutil.which("blastn"):
+    # BLAST runs on Ferrum's WES (compute image); BRA sees the same database volume.
+    if not ferrum_wes.ferrum_wes_configured():
         return {
             "available": False,
-            "reason": "BLAST not installed",
+            "reason": "BLAST runs on Ferrum's WES; FERRUM_WES_URL is not set",
         }
-
-    # Prüfe ob nt Datenbank existiert
-    db_path = "/blast/db/nt"
-    result = subprocess.run(
-        ["blastdbcmd", "-db", db_path, "-info"],
-        capture_output=True,
-        text=True,
-    )
-
-    if result.returncode == 0:
-        return {
-            "available": True,
-            "database": db_path,
-            "info": (result.stdout or "")[:200],
-        }
-
-    # Prüfe ob andere DBs vorhanden
-    db_dir = "/blast/db"
-    if os.path.exists(db_dir):
-        dbs = [f[:-4] for f in os.listdir(db_dir) if f.endswith(".nsi")]
-        if dbs:
-            return {
-                "available": True,
-                "database": db_dir,
-                "databases": dbs[:20],
-            }
-
+    db_dir = settings.blast_db_dir
+    if os.path.isdir(db_dir):
+        suffixes = (".nal", ".pal", ".nin", ".pin", ".ndb", ".pdb")
+        names = sorted({f.rsplit(".", 1)[0] for f in os.listdir(db_dir) if f.endswith(suffixes)})
+        if names:
+            return {"available": True, "database": db_dir, "databases": names[:20]}
     return {
         "available": False,
         "reason": "No BLAST database found",
@@ -157,16 +136,17 @@ async def blast_search(
     )
     try:
         run_id = await run_blast_search(
-            db, body.query, body.database, params, current_user=current_user
+            db,
+            body.query,
+            body.database,
+            params,
+            current_user=current_user,
+            bearer=ferrum_bearer(request),
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
-    except FileNotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"BLAST workflow not available: {e}",
-        ) from e
-    await db.commit()
+    except ferrum_wes.FerrumWesError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     return BLASTSearchResponse(run_id=run_id)
 
 
@@ -195,11 +175,15 @@ async def blast_results(
                 )
             results = await allowlisted_results(run_id, token)
         else:
-            results = await get_blast_results(db, run_id, current_user=current_user)
+            results = await get_blast_results(
+                db, run_id, current_user=current_user, bearer=ferrum_bearer(request)
+            )
     except ValueError as e:
         if "not found" in str(e).lower():
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+    except ferrum_wes.FerrumWesError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     except RuntimeError as e:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

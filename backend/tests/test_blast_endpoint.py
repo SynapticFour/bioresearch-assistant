@@ -1,6 +1,6 @@
 """Tests for BLAST API endpoints: db-status, search, results."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import AsyncClient
@@ -9,43 +9,43 @@ from app.schemas.blast import BLASTResults, BLASTStatistics
 
 
 @pytest.mark.asyncio
-async def test_blast_db_status_not_installed(async_client: AsyncClient) -> None:
-    """GET /blast/db-status returns available: false when blastn not in PATH."""
-    with patch("app.api.v1.endpoints.blast.shutil.which", return_value=None):
+async def test_blast_db_status_without_ferrum_wes(async_client: AsyncClient) -> None:
+    """GET /blast/db-status: BLAST runs on Ferrum's WES; without it, not available."""
+    with patch("app.api.v1.endpoints.blast.ferrum_wes.ferrum_wes_configured", return_value=False):
         resp = await async_client.get("/api/v1/blast/db-status")
     assert resp.status_code == 200
     data = resp.json()
     assert data["available"] is False
-    assert "BLAST" in data.get("reason", "")
+    assert "Ferrum" in data.get("reason", "")
 
 
 @pytest.mark.asyncio
-async def test_blast_db_status_available_when_blastdbcmd_ok(async_client: AsyncClient) -> None:
-    """GET /blast/db-status returns available: true when blastdbcmd -info succeeds."""
-    with patch("app.api.v1.endpoints.blast.shutil.which", return_value="/usr/bin/blastn"):
-        with patch("app.api.v1.endpoints.blast.subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="BLAST database info...")
-            resp = await async_client.get("/api/v1/blast/db-status")
-    assert resp.status_code == 200
+async def test_blast_db_status_lists_databases_on_the_volume(
+    async_client: AsyncClient, tmp_path, monkeypatch
+) -> None:
+    """GET /blast/db-status lists the databases on the BLAST volume BRA shares with Ferrum."""
+    from app.core.config import get_settings
+
+    for name in ("nt.nal", "nt.00.nin", "swissprot.pin", "notes.txt"):
+        (tmp_path / name).write_text("x")
+    monkeypatch.setattr(get_settings(), "blast_db_dir", str(tmp_path))
+    with patch("app.api.v1.endpoints.blast.ferrum_wes.ferrum_wes_configured", return_value=True):
+        resp = await async_client.get("/api/v1/blast/db-status")
     data = resp.json()
     assert data["available"] is True
+    assert data["databases"] == ["nt", "nt.00", "swissprot"]
 
 
 @pytest.mark.asyncio
-async def test_blast_db_status_fallback_when_db_dir_exists(async_client: AsyncClient) -> None:
-    """GET /blast/db-status returns available from db dir when blastdbcmd fails."""
-    with patch("app.api.v1.endpoints.blast.shutil.which", return_value="/usr/bin/blastn"):
-        with patch("app.api.v1.endpoints.blast.subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=1, stdout="", stderr="")
-            with patch("app.api.v1.endpoints.blast.os.path.exists") as mock_exists:
-                mock_exists.return_value = True
-                with patch("app.api.v1.endpoints.blast.os.listdir") as mock_listdir:
-                    mock_listdir.return_value = ["nt.nsi", "nr.nsi"]
-                    resp = await async_client.get("/api/v1/blast/db-status")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["available"] is True
-    assert "databases" in data
+async def test_blast_db_status_empty_volume(
+    async_client: AsyncClient, tmp_path, monkeypatch
+) -> None:
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "blast_db_dir", str(tmp_path))
+    with patch("app.api.v1.endpoints.blast.ferrum_wes.ferrum_wes_configured", return_value=True):
+        resp = await async_client.get("/api/v1/blast/db-status")
+    assert resp.json()["available"] is False
 
 
 @pytest.mark.asyncio
@@ -66,18 +66,21 @@ async def test_blast_search_success(async_client: AsyncClient) -> None:
 
 
 @pytest.mark.asyncio
-async def test_blast_search_file_not_found_503(async_client: AsyncClient) -> None:
-    """POST /blast/search returns 503 when workflow not available."""
+async def test_blast_search_ferrum_unavailable_503(async_client: AsyncClient) -> None:
+    """POST /blast/search returns Ferrum's status when WES is not configured or refuses."""
+    from app.services.ferrum_wes import FerrumWesError
+
     with patch(
         "app.api.v1.endpoints.blast.run_blast_search",
         new_callable=AsyncMock,
-        side_effect=FileNotFoundError("BLAST workflow not found"),
+        side_effect=FerrumWesError("Workflows run on Ferrum's WES", status_code=503),
     ):
         resp = await async_client.post(
             "/api/v1/blast/search",
             json={"query": "ATCG", "database": "nt"},
         )
     assert resp.status_code == 503
+    assert "Ferrum" in resp.json()["detail"]
 
 
 @pytest.mark.asyncio

@@ -610,6 +610,8 @@ Response: results (run_id, hits, statistics), optional papers.
 
 ### WES (Basis-URL: /ga4gh/wes/v1)
 
+BRA leitet diese Pfade mit dem Token des Users an Ferrum weiter (`FERRUM_WES_URL`, Ferrum-Profil `compute`). Die Antworten sind Ferrums; ohne Ferrum antworten sie 503.
+
 #### GET /ga4gh/wes/v1/service-info
 
 WES-Infos.
@@ -1042,10 +1044,12 @@ Alle relevanten Umgebungsvariablen (`.env`) — aus `backend/app/core/config.py`
 | RESTORE_API_KEY | API-Key für Restore (X-Restore-API-Key) | optional |
 | DEPSEUDO_ACCESS | Wer darf de-pseudonymisieren | `owner` \| `team` \| `admin` |
 | CUSTOM_PATIENT_ID_PATTERNS | Regex für Patienten-IDs (kommagetrennt) | `L-\d{4}-\d{5},P-\d{4,8}` |
-| **WES** | | |
-| WES_WORK_DIR | Arbeitsverzeichnis für WES-Runs | `/tmp/wes` |
+| **WES (Ferrum compute)** | | |
+| FERRUM_WES_URL | Ferrum-WES inkl. `/ga4gh/wes/v1`; BLAST und PhenoFlow laufen dort. Ohne: 503 | Compose: `http://ferrum:8080/ga4gh/wes/v1` |
 | **BLAST** | | |
-| BLAST_WORKFLOW_PATH | Pfad zu blast_search.nf | optional |
+| BLAST_WORKFLOW_URL | Workflow, den BRA an Ferrum übergibt; muss unter Ferrums `FERRUM_WES_ALLOWED_WORKFLOW_SOURCES` liegen | `file:///opt/bra/workflows/blast.nf` |
+| BLAST_DB_DIR | BLAST-Datenbanken (für `db-status`; in Ferrums Container `BLASTDB`) | `/blast/db` |
+| BLAST_EXTRA_DATABASES | Weitere erlaubte DB-Namen, kommagetrennt | leer |
 | **DRS** | | |
 | DRS_STORAGE_PATH | Stammverzeichnis DRS-Objekte | `/tmp/drs` |
 | DRS_BASE_URL | Basis-URL für DRS | `http://localhost:8000/ga4gh/drs/v1` |
@@ -1065,8 +1069,6 @@ Alle relevanten Umgebungsvariablen (`.env`) — aus `backend/app/core/config.py`
 | **Angaben zur Installation** | | |
 | DATA_LOCATION | Datenstandort, wie der Betreiber ihn angibt (z. B. `DE`) | leer = keine Angabe |
 | GDPR_ALIGNMENT_DECLARED | Betreiber erklärt DSGVO-Ausrichtung (keine Zertifizierung) | `false` |
-| **WES** | | |
-| WES_ALLOWED_WORKFLOW_HOSTS | Hosts für Remote-Workflows; Pflicht bei `WES_ALLOW_REMOTE_WORKFLOWS=1`, leer = keiner | leer |
 | **MII Export / Consent** | | |
 | MII_KDS_RELEASE | Ziel-Release für MII-KDS Profilset | `2026` |
 | MII_IG_PACKAGE_ID | IG-Package-ID für Validator/Metadaten | `de.medizininformatikinitiative.kerndatensatz.meta` |
@@ -1097,7 +1099,7 @@ Für Demo-Deployments kann die App auf Railway ausgerollt werden. `DEPLOYMENT=ra
 - **Backend:** Python 3.11+, FastAPI, PostgreSQL mit pgvector. Abhängigkeiten per `pip install --require-hashes --no-deps --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements.lock`. Alembic für Migrationen. Empfohlen: Gunicorn/Uvicorn hinter Reverse-Proxy (nginx), HTTPS.
 - **Frontend:** `npm run build` in `frontend/`, statische Dateien von nginx oder CDN ausliefern; API-Proxy auf Backend (z. B. `/api` → `http://127.0.0.1:8000/api`).
 - **OIDC:** Für Produktion OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET und OIDC_REDIRECT_URI konfigurieren; Redirect-URI beim IdP registrieren.
-- **BLAST/Nextflow:** Für BLAST und WES-Pipelines BLAST-DB und Nextflow auf dem Server installieren bzw. in Containern bereitstellen.
+- **BLAST/Nextflow:** Laufen in BRAs Ferrum-compute-Image (`deploy/compute/Dockerfile`: Ferrum compute + BLAST+ + `blast.nf`). Die BLAST-Datenbanken liegen im Volume `blast_data` (`./setup-blast-db.sh`).
 
 Weitere Details: [INSTALL.md](INSTALL.md), [SECURITY.md](../SECURITY.md).
 

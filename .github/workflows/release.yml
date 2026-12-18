@@ -83,6 +83,18 @@ jobs:
           cache-from: type=gha,scope=bra-demo
           cache-to: type=gha,mode=max,scope=bra-demo
 
+      - name: Build and push compute image (Ferrum compute + BLAST+ + BRA workflows)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./deploy/compute/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/synapticfour/bioresearch-assistant-compute:${{ env.BRA_RELEASE_VERSION }}
+            ghcr.io/synapticfour/bioresearch-assistant-compute:${{ github.sha }}
+          cache-from: type=gha,scope=bra-compute
+          cache-to: type=gha,mode=max,scope=bra-compute
+
       - name: Build and push frontend image
         uses: docker/build-push-action@v7
         with:

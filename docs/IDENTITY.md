@@ -1,8 +1,8 @@
 # Who BioResearch Assistant is for
 
-BioResearch Assistant (BRA) is a **researcher workbench**: Phenopackets, literature, BLAST, notebooks. It is a complete product **without Ferrum**. For labs that have no archive, it exposes its **own** GA4GH WES/DRS HTTP surface.
+BioResearch Assistant (BRA) is a **researcher workbench**: Phenopackets, literature, BLAST, notebooks. It is a complete product **without Ferrum**. For labs that have no archive, it can serve its **own** GA4GH DRS. Workflows always run on Ferrum (`compute` profile); the compose files start it.
 
-When Ferrum is present, BRA **consumes** Ferrum DRS/WES as a GA4GH client. Set `FERRUM_DRS_URL` and/or `FERRUM_WES_URL` (include the `/ga4gh/drs/v1` and `/ga4gh/wes/v1` prefixes). BRA then proxies those HTTP surfaces to Ferrum and `/api/v1/health` reports `ga4gh_backend.drs|wes: ferrum`. Leave the URLs unset for BRA's **own** local DRS/WES.
+When Ferrum is present, BRA **consumes** Ferrum DRS/WES as a GA4GH client. Set `FERRUM_DRS_URL` and/or `FERRUM_WES_URL` (include the `/ga4gh/drs/v1` and `/ga4gh/wes/v1` prefixes). BRA then proxies those HTTP surfaces to Ferrum and `/api/v1/health` reports `ga4gh_backend.drs|wes: ferrum`. Without `FERRUM_DRS_URL`, BRA serves its **own** local DRS; without `FERRUM_WES_URL` there is no WES (`ga4gh_backend.wes: none`) and BLAST and PhenoFlow answer 503.
 
 **One institute, one DRS.** With Ferrum URLs set, `GET /ga4gh/drs/v1/service-info` (and WES service-info) is Ferrum's document — not `org.ga4gh.bioresearch.*`. BRA is the workbench client. Do not run BRA’s local DRS as a second institutional archive beside Ferrum.
 
