@@ -142,7 +142,7 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
-        VITE_APP_VERSION: ${APP_VERSION:-0.2.18}
+        VITE_APP_VERSION: ${APP_VERSION:-0.2.19}
         VITE_DEPLOYMENT: local
         VITE_INSTITUTION: ${INSTITUTION:-Meine Institution}
     ports:
