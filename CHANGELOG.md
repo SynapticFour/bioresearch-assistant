@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+- **Pins: Ferrum v0.5.2.** The compose files use `ghcr.io/synapticfour/ferrum:v0.5.2-drs@sha256:9784e098…`; `VERSIONS.lock` names v0.5.2 (`beae0fc`). The `drs` profile is unchanged in v0.5.2.
+
 ## [0.2.18] - 2026-12-18
 
 BRA's DRS is now Ferrum's `drs` profile. Upgrade note: existing DRS objects stay in BRA's old storage until you run `backend/scripts/import_drs_to_ferrum.py --apply` (dry run without `--apply`). Production compose needs `FERRUM_DRS_ADMIN_SECRET` and the OIDC settings.
