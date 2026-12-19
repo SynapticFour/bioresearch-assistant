@@ -206,9 +206,10 @@ jobs:
           # HelixTest asks for test-object-1. Ferrum's ingest assigns its own ids, so the
           # object is written as Ferrum's ci-profile.sh does for Postgres.
           printf '%s\n' 'helixtest-conformance-object' > /tmp/test-object-1
-          mkdir -p /tmp/ferrum-data/objects/drs
-          cp /tmp/test-object-1 /tmp/ferrum-data/objects/drs/test-object-1
-          chmod -R a+rX /tmp/ferrum-data/objects
+          # The container (uid 65532) created /data/objects with its own permissions.
+          sudo install -d -o 65532 -g 65532 /tmp/ferrum-data/objects/drs
+          sudo install -o 65532 -g 65532 -m 0644 /tmp/test-object-1 \
+            /tmp/ferrum-data/objects/drs/test-object-1
           sha="$(sha256sum /tmp/test-object-1 | cut -d' ' -f1)"
           size="$(wc -c < /tmp/test-object-1 | tr -d '[:space:]')"
           psql -h 127.0.0.1 -U ferrum ferrum -v ON_ERROR_STOP=1 -q <<SQL
