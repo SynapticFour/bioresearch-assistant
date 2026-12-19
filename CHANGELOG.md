@@ -11,7 +11,7 @@ BRA's DRS is Ferrum's, as its WES already is: the built-in Python DRS is removed
 
 ### Removed
 
-- **Built-in DRS.** `app/services/drs_service.py` (local object store with sidecar ACL), `drs_streaming.py`, `drs_access_url.py` and `scripts/backfill_tenancy.py` are gone. `/ga4gh/drs/v1` and `/api/v1/drs` are always proxied to Ferrum; without a Ferrum DRS they answer 503 with what to set, and `/api/v1/health` reports `ga4gh_backend.drs: none`. BRA serves only the two endpoints Ferrum has no equivalent for: `POST /api/v1/drs/objects/extract-metadata` (FASTA/VCF header metadata, nothing stored; the old `/ga4gh/drs/v1/...` place keeps its deprecation headers until 15 January 2027) and `POST /api/v1/drs/ingest/path` (uploads a server-side file under `DRS_STORAGE_PATH` to Ferrum as the caller).
+- **Built-in DRS.** `app/services/drs_service.py` (local object store with sidecar ACL), `drs_streaming.py`, `drs_access_url.py` and `scripts/backfill_tenancy.py` are gone. `/ga4gh/drs/v1` and `/api/v1/drs` are always proxied to Ferrum, still only for signed-in callers (401 without a token when sign-in is on, although Ferrum may serve unbound metadata anonymously); without a Ferrum DRS they answer 503 with what to set, and `/api/v1/health` reports `ga4gh_backend.drs: none`. BRA serves only the two endpoints Ferrum has no equivalent for: `POST /api/v1/drs/objects/extract-metadata` (FASTA/VCF header metadata, nothing stored; the old `/ga4gh/drs/v1/...` place keeps its deprecation headers until 15 January 2027) and `POST /api/v1/drs/ingest/path` (uploads a server-side file under `DRS_STORAGE_PATH` to Ferrum as the caller).
 
 ### Changed
 

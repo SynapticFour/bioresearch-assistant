@@ -112,6 +112,8 @@ async def maybe_proxy_ferrum(request: Request) -> Response | None:
         return None
     bearer = ferrum_bearer(request)
     if wants_drs:
+        if denied := _sign_in_required(request, settings):
+            return denied
         if not ferrum_drs_configured(settings):
             return JSONResponse(status_code=503, content={"detail": DRS_NOT_CONFIGURED})
         base, from_registry = await _resolve_base(
@@ -150,6 +152,28 @@ async def maybe_proxy_ferrum(request: Request) -> Response | None:
             follow_redirects=not from_registry,
         )
     return None
+
+
+def _sign_in_required(request: Request, settings: Settings) -> Response | None:
+    """401 unless the caller brings a token (BRA's DRS contract, as ``get_current_user``).
+
+    Ferrum may serve metadata of unbound objects anonymously (Ferrum ADR-030); BRA's
+    DRS routes always required sign-in, so the proxy keeps that. Ferrum verifies the
+    token itself. Without OIDC only explicit dev deployments pass.
+    """
+    if not settings.auth_enabled:
+        if settings.allows_unauthenticated_dev and settings.is_production_runtime is not True:
+            return None
+    else:
+        header = request.headers.get("authorization") or ""
+        has_bearer = header.lower().startswith("bearer ") and header[7:].strip()
+        if has_bearer or request.cookies.get(settings.session_cookie_name):
+            return None
+    return JSONResponse(
+        status_code=401,
+        content={"detail": "Authentication required"},
+        headers={"WWW-Authenticate": "Bearer"},
+    )
 
 
 def ferrum_drs_configured(settings: Settings | None = None) -> bool:

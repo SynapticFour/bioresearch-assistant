@@ -185,3 +185,25 @@ async def test_old_paths_go_to_ferrum_with_deprecation_headers(
     assert old_stream.headers["deprecation"].startswith("@")
     assert spec.status_code == 200
     assert "deprecation" not in spec.headers
+
+
+@pytest.mark.asyncio
+async def test_drs_without_token_is_401_when_sign_in_is_on(
+    async_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ferrum may serve unbound metadata anonymously; BRA's DRS keeps requiring sign-in."""
+    _ferrum(monkeypatch, token=None)
+    settings = get_settings()
+    monkeypatch.setattr(settings, "oidc_issuer", "https://idp.test/realms/lab")
+    monkeypatch.setattr(settings, "oidc_client_id", "bra")
+    seen: list[httpx.Request] = []
+    routes = {"/ga4gh/drs/v1/objects/a": (200, {"id": "a"})}
+    with patch("app.services.ferrum_backend._transport", _ferrum_mock(routes, seen)):
+        anonymous = await async_client.get("/ga4gh/drs/v1/objects/a")
+        signed_in = await async_client.get(
+            "/ga4gh/drs/v1/objects/a", headers={"Authorization": "Bearer a.b.c"}
+        )
+    assert anonymous.status_code == 401
+    assert signed_in.status_code == 200
+    assert len(seen) == 1, "the anonymous request must not reach Ferrum"
+    assert seen[0].headers["Authorization"] == "Bearer a.b.c"
