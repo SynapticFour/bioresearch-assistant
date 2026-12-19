@@ -169,6 +169,58 @@ DEMO_VCF = """##fileformat=VCFv4.2
 """
 
 
+async def seed_ferrum_drs() -> dict[str, str]:
+    """Upload the demo FASTA and VCF to Ferrum (BRA's DRS); name -> Ferrum object id.
+
+    Objects that Ferrum already lists under the same name are reused, so the seed can
+    run again. Uses FERRUM_BEARER_TOKEN when Ferrum requires authentication.
+    """
+    import httpx
+
+    from app.core.config import get_settings
+    from app.services import ferrum_backend, ferrum_drs
+
+    settings = get_settings()
+    if not ferrum_backend.ferrum_drs_configured(settings):
+        print("  ⏭ DRS files skipped: FERRUM_DRS_URL is not set (BRA's DRS is Ferrum)")
+        return {}
+    bearer = (settings.ferrum_bearer_token or "").strip() or None
+    try:
+        existing = {
+            o.get("name"): str(o["id"])
+            for o in await ferrum_drs.list_objects(bearer=bearer)
+            if o.get("name") and o.get("id")
+        }
+    except ferrum_drs.FerrumDrsError as exc:
+        print(f"  ⚠ DRS files skipped: {exc}")
+        return {}
+    origin = ferrum_backend.drs_origin(settings.ferrum_drs_url or "")
+    headers = {"Authorization": f"Bearer {bearer}"} if bearer else {}
+    ids: dict[str, str] = {}
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
+        for filename, content in [
+            ("demo_BRCA1_exon10.fasta", DEMO_FASTA),
+            ("demo_variants.vcf", DEMO_VCF),
+        ]:
+            if filename in existing:
+                ids[filename] = existing[filename]
+                print(f"  ⏭ DRS object already in Ferrum: {filename} ({existing[filename]})")
+                continue
+            try:
+                resp = await client.post(
+                    f"{origin}/api/v1/drs/ingest/file",
+                    headers=headers,
+                    data={"name": filename},
+                    files={"file": (filename, content.encode("utf-8"), "text/plain")},
+                )
+                resp.raise_for_status()
+                ids[filename] = str(resp.json()["id"])
+                print(f"  ✓ DRS object in Ferrum: {filename} ({ids[filename]})")
+            except (httpx.HTTPError, KeyError, ValueError) as exc:
+                print(f"  ⚠ DRS skip {filename}: {exc}")
+    return ids
+
+
 async def seed() -> None:
     """Insert demo papers, phenopacket, notebook, and DRS files."""
     engine = create_async_engine(DATABASE_URL, echo=False)
@@ -241,11 +293,17 @@ async def seed() -> None:
         else:
             print("  ⏭ Demo notebook already exists")
 
-        # Phenopacket -> DRS asset links (needed for PhenoFlow demo)
-        for drs_id, file_type in [
+        # Phenopacket -> DRS asset links (needed for PhenoFlow demo). The files live in
+        # Ferrum, BRA's DRS; the links use the ids Ferrum gave them.
+        drs_ids = await seed_ferrum_drs()
+        for filename, file_type in [
             ("demo_BRCA1_exon10.fasta", "other"),
             ("demo_variants.vcf", "vcf"),
         ]:
+            drs_id = drs_ids.get(filename)
+            if drs_id is None:
+                print(f"  ⏭ PhenoFlow asset link skipped (no DRS object): {filename}")
+                continue
             r = await session.execute(
                 select(PhenopacketAsset)
                 .where(PhenopacketAsset.pseudonym_id == "DEMO-P001")
@@ -267,19 +325,6 @@ async def seed() -> None:
                 print(f"  ⏭ PhenoFlow asset link already exists: {drs_id}")
 
         await session.commit()
-
-    # DRS files via DRS Service registrieren (register_object schreibt unter drs_storage_path)
-    from app.services.drs_service import register_object
-
-    for filename, content in [
-        ("demo_BRCA1_exon10.fasta", DEMO_FASTA),
-        ("demo_variants.vcf", DEMO_VCF),
-    ]:
-        try:
-            register_object(filename, content.encode("utf-8"))
-            print(f"  ✓ DRS registered: {filename}")
-        except ValueError as e:
-            print(f"  ⚠ DRS skip {filename}: {e}")
 
     await engine.dispose()
 

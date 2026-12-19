@@ -19,7 +19,7 @@ This document explains the system at a level that helps contributors reason abou
 1. The browser talks only to the FastAPI app (`/api/v1/...` and `/ga4gh/...`).
 2. `get_current_user` authenticates every mutating and data-read route. Unauthenticated access is allowed only when `DEPLOYMENT` is an explicit `local` / `development` / `test` target.
 3. `apply_scope` / `get_scope_filter` (`app/core/isolation.py`) restrict SQLAlchemy queries by `user_id` or `team_id` according to `ISOLATION_MODE`.
-4. Persistence is PostgreSQL (pgvector in production; SQLite in unit tests). DRS is Ferrum's `drs` image (compose service `ferrum-drs`, Ferrum ADR-043): BRA proxies DRS with the caller's token, and Ferrum enforces `ISOLATION_MODE` per object owner. Without `FERRUM_DRS_URL` (native installs), BRA's built-in DRS keeps bytes under `drs_storage_path` with a sidecar ACL file.
+4. Persistence is PostgreSQL (pgvector in production; SQLite in unit tests). DRS is Ferrum's `drs` image (compose service `ferrum-drs`, Ferrum ADR-043): BRA proxies DRS with the caller's token, and Ferrum enforces `ISOLATION_MODE` per object owner. BRA has no DRS of its own: without `FERRUM_DRS_URL` (or a service registry) DRS requests answer 503. BRA serves only FASTA/VCF metadata extraction and `/api/v1/drs/ingest/path` (uploads a server-side file under `drs_storage_path` to Ferrum).
 5. WES is Ferrum's `compute` image (compose service `ferrum`, Ferrum ADR-043): BRA submits BLAST and PhenoFlow runs with the caller's token to `FERRUM_WES_URL` and proxies `/ga4gh/wes/v1`. Ferrum runs Nextflow in its container, keeps runs per owner, and accepts only workflows under `FERRUM_WES_ALLOWED_WORKFLOW_SOURCES` (`file:///opt/bra/workflows/` in BRA's image). BRA has no WES of its own.
 6. LLM calls go through `get_llm_service()` (Ollama / Anthropic / OpenAI-compatible). Untrusted RAG/notebook context is wrapped before prompting.
 
@@ -43,11 +43,7 @@ Run Alembic through **010** on PostgreSQL (`cd backend && alembic upgrade head`)
 - **009** adds `workflow_runs.user_id`/`team_id` and a composite paper unique constraint.
 - **010** (Postgres only) replaces that constraint with partial unique indexes so `pmid` is unique among NULL-owner rows, and adds a GIN index on `patient_records.phenopacket_json`.
 
-Then backfill owners that isolation would otherwise hide:
-
-```
-cd backend && python scripts/backfill_tenancy.py --user-id <token-sub> [--team-id <team>] [--dry-run]
-```
+DRS objects are Ferrum's, which records the owner at upload; objects from an old local store get their owner when imported with `scripts/import_drs_to_ferrum.py`.
 
 ## Postponed follow-ups
 

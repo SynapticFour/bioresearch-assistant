@@ -13,7 +13,7 @@
                     └─────────────────┘
 ```
 
-BRA is a workbench: UI + FastAPI backend. It exposes local GA4GH DRS/WES under `/ga4gh/` unless `FERRUM_DRS_URL` / `FERRUM_WES_URL` are set, in which case those surfaces are proxied to Ferrum ([IDENTITY.md](IDENTITY.md)).
+BRA is a workbench: UI + FastAPI backend. Its GA4GH DRS and WES under `/ga4gh/` are Ferrum's: BRA proxies them to `FERRUM_DRS_URL` / `FERRUM_WES_URL` (or the service registry) and answers 503 without them ([IDENTITY.md](IDENTITY.md)).
 
 Local LLM is optional (Ollama). External LLM APIs send content to that provider. Locus (on-prem RAG): [LOCUS-MODULE.md](LOCUS-MODULE.md). Deployment matrix: [deployment/README.md](deployment/README.md).
 

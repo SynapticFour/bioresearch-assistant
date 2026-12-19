@@ -1,11 +1,12 @@
-"""Optional Ferrum DRS/WES client (GA4GH HTTP proxy).
+"""Ferrum DRS/WES proxy (GA4GH HTTP).
 
-When ``FERRUM_DRS_URL`` / ``FERRUM_WES_URL`` are set, BRA forwards the matching
-``/ga4gh/drs/v1``, ``/api/v1/drs`` and ``/ga4gh/wes/v1`` traffic to Ferrum. DRS paths
-follow Ferrum's layout (ADR-042): spec paths to ``/ga4gh/drs/v1``, Ferrum-only ones
-(catalog, stream, ingest) to ``/api/v1/drs``. Request and response bodies are
-streamed. Standalone local DRS/WES remains the default. One institute, one DRS:
-Ferrum's ``service-info`` is the source of truth when the proxy is on.
+BRA has no DRS or WES of its own: Ferrum is both. ``/ga4gh/drs/v1``, ``/api/v1/drs``
+and ``/ga4gh/wes/v1`` traffic goes to the Ferrum named by ``FERRUM_DRS_URL`` /
+``FERRUM_WES_URL`` (or found in the service registry). DRS paths follow Ferrum's layout
+(ADR-042): spec paths to ``/ga4gh/drs/v1``, Ferrum-only ones (catalog, stream, ingest)
+to ``/api/v1/drs``. Request and response bodies are streamed. Without a Ferrum DRS,
+DRS requests answer 503 with what to set. BRA serves only the two endpoints Ferrum has
+no equivalent for (``_BRA_ONLY_DRS``).
 """
 
 from __future__ import annotations
@@ -37,6 +38,11 @@ _transport: httpx.AsyncBaseTransport | None = None
 
 # Served by BRA itself, never proxied (Ferrum has no such endpoint).
 _BRA_ONLY_DRS = ("/objects/extract-metadata", "/ingest/path")
+
+DRS_NOT_CONFIGURED = (
+    "BRA's DRS is Ferrum. Set FERRUM_DRS_URL (Ferrum base including /ga4gh/drs/v1) "
+    "or a service registry (SERVICE_REGISTRY_URL)."
+)
 
 _HOP_BY_HOP = {
     "connection",
@@ -98,9 +104,7 @@ async def maybe_proxy_ferrum(request: Request) -> Response | None:
     path = request.url.path
     is_drs = path.startswith(_DRS_PREFIX) or path.startswith(_DRS_API_PREFIX)
     bra_only = any(path.endswith(suffix) for suffix in _BRA_ONLY_DRS)
-    wants_drs = (
-        is_drs and not bra_only and bool(settings.service_registry_url or settings.ferrum_drs_url)
-    )
+    wants_drs = is_drs and not bra_only
     wants_wes = path.startswith(_WES_PREFIX) and (
         settings.service_registry_url or settings.ferrum_wes_url
     )
@@ -108,6 +112,8 @@ async def maybe_proxy_ferrum(request: Request) -> Response | None:
         return None
     bearer = ferrum_bearer(request)
     if wants_drs:
+        if not ferrum_drs_configured(settings):
+            return JSONResponse(status_code=503, content={"detail": DRS_NOT_CONFIGURED})
         base, from_registry = await _resolve_base(
             settings,
             artifact="drsservice",
@@ -155,12 +161,14 @@ def ferrum_drs_configured(settings: Settings | None = None) -> bool:
 async def ingest_file_to_ferrum(request: Request, file_path: Path, name: str) -> Response:
     """Upload a server-side file to Ferrum as the caller and return the new DRS object.
 
-    Used by BRA's ``/ingest/path`` when Ferrum is the DRS: the file is streamed to
+    Used by BRA's ``/ingest/path``: the file is streamed to
     ``/api/v1/drs/ingest/file`` (memory use does not depend on file size), then the
     object is read back from ``/ga4gh/drs/v1/objects/{id}``. Ferrum records the caller
     as owner (owner isolation, ``[drs.isolation]``).
     """
     settings = get_settings()
+    if not ferrum_drs_configured(settings):
+        return JSONResponse(status_code=503, content={"detail": DRS_NOT_CONFIGURED})
     base, from_registry = await _resolve_base(
         settings, artifact="drsservice", static_url=settings.ferrum_drs_url
     )

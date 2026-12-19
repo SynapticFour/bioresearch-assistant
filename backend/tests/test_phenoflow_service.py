@@ -13,7 +13,6 @@ from app.models.patient_record import PatientRecordModel
 from app.models.phenoflow_run import PhenoFlowRun
 from app.models.phenoflow_run_item import PhenoFlowRunItem
 from app.models.phenopacket_asset import PhenopacketAsset
-from app.schemas.drs import AccessURL
 from app.schemas.phenoflow import (
     PhenoFlowRunRequest,
     PhenopacketAssetFileType,
@@ -90,11 +89,10 @@ async def test_submit_pheno_flow_run_submits_matching_pairs(
     db_session.add(asset)
     await db_session.flush()
 
-    access = AccessURL(url="http://drs.example/stream/asset-1.bam")
-    monkeypatch.setattr(
-        "app.services.phenoflow_service.get_access_url",
-        lambda object_id, access_id: access if object_id == "asset-1.bam" else None,
-    )
+    async def access_url(*, bearer, object_id):  # noqa: ANN001, ANN202
+        return "http://drs.example/stream/asset-1.bam" if object_id == "asset-1.bam" else None
+
+    monkeypatch.setattr("app.services.phenoflow_service.ferrum_drs.get_access_url", access_url)
 
     wes_uuid = "01FERRUMWESRUN0000000000AB"  # Ferrum run ids are ULIDs
     create_run_mock: AsyncMock = AsyncMock(return_value=wes_uuid)
@@ -174,8 +172,8 @@ async def test_submit_pheno_flow_run_records_drs_errors_as_items(
     await db_session.flush()
 
     monkeypatch.setattr(
-        "app.services.phenoflow_service.get_access_url",
-        lambda object_id, access_id: None,
+        "app.services.phenoflow_service.ferrum_drs.get_access_url",
+        AsyncMock(return_value=None),
     )
     create_run_mock: AsyncMock = AsyncMock()
     monkeypatch.setattr("app.services.phenoflow_service.ferrum_wes.submit_run", create_run_mock)

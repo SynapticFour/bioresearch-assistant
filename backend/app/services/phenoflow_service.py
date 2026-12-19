@@ -35,8 +35,7 @@ from app.schemas.phenoflow import (
     PhenopacketAssetFileType,
 )
 from app.schemas.wes import RunRequest, State
-from app.services import ferrum_wes
-from app.services.drs_service import get_access_url
+from app.services import ferrum_drs, ferrum_wes
 
 logger = logging.getLogger(__name__)
 
@@ -277,9 +276,17 @@ async def submit_pheno_flow_run(
             except ValueError:
                 file_type_enum = PhenopacketAssetFileType.other
 
-            stream_access = get_access_url(asset.drs_object_id, "default")
-            if stream_access is None or not stream_access.url:
-                err = f"DRS access_url not found for object_id={asset.drs_object_id!r}"
+            try:
+                stream_url = await ferrum_drs.get_access_url(
+                    bearer=bearer, object_id=asset.drs_object_id
+                )
+            except ferrum_drs.FerrumDrsError as exc:
+                stream_url = None
+                drs_error = str(exc)
+            else:
+                drs_error = None
+            if not stream_url:
+                err = drs_error or f"DRS access_url not found for object_id={asset.drs_object_id!r}"
                 errors.append(err)
                 db.add(
                     PhenoFlowRunItem(
@@ -306,7 +313,7 @@ async def submit_pheno_flow_run(
 
             context = {
                 PLACEHOLDER_DRS_OBJECT_ID: asset.drs_object_id,
-                PLACEHOLDER_DRS_STREAM_URL: stream_access.url,
+                PLACEHOLDER_DRS_STREAM_URL: stream_url,
                 PLACEHOLDER_PHENOPACKET_ID: pseudonym_id,
                 PLACEHOLDER_FILE_TYPE: asset.file_type,
             }

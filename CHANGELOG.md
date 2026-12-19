@@ -7,8 +7,16 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+BRA's DRS is Ferrum's, as its WES already is: the built-in Python DRS is removed. Upgrade note: an install without `FERRUM_DRS_URL` (or a service registry) answers 503 on every DRS request from this version on. The compose files already set it. Objects a native install kept under `DRS_STORAGE_PATH` move to Ferrum with `backend/scripts/import_drs_to_ferrum.py` (dry run without `--apply`).
+
+### Removed
+
+- **Built-in DRS.** `app/services/drs_service.py` (local object store with sidecar ACL), `drs_streaming.py`, `drs_access_url.py` and `scripts/backfill_tenancy.py` are gone. `/ga4gh/drs/v1` and `/api/v1/drs` are always proxied to Ferrum; without a Ferrum DRS they answer 503 with what to set, and `/api/v1/health` reports `ga4gh_backend.drs: none`. BRA serves only the two endpoints Ferrum has no equivalent for: `POST /api/v1/drs/objects/extract-metadata` (FASTA/VCF header metadata, nothing stored; the old `/ga4gh/drs/v1/...` place keeps its deprecation headers until 15 January 2027) and `POST /api/v1/drs/ingest/path` (uploads a server-side file under `DRS_STORAGE_PATH` to Ferrum as the caller).
+
 ### Changed
 
+- **PhenoFlow, phenopacket asset links and the FAIR export read DRS objects from Ferrum.** Before, they read BRA's local store even when DRS was proxied to Ferrum, so they missed objects stored there. New `app/services/ferrum_drs.py` reads objects, access URLs and the catalog as the caller (owner isolation applies). `scripts/seed_demo_data.py` uploads the demo FASTA and VCF to Ferrum and links them by Ferrum's ids.
+- **Conformance: HelixTest DRS checks go through BRA to Ferrum.** The `helixtest-ga4gh` job sets `FERRUM_DRS_URL` to the Ferrum compute container and seeds `test-object-1` there.
 - **Ferrum compute base v0.5.4.** `deploy/compute/Dockerfile` and the conformance workflow use `ghcr.io/synapticfour/ferrum:v0.5.4-compute@sha256:98d198bf…`; `VERSIONS.lock` pins Ferrum v0.5.4 (`7b3ff918`). v0.5.4 completes ADR-043 phase 3 with no route or behaviour change.
 
 ## [0.2.19] - 2026-12-18
