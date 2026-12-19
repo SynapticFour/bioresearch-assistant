@@ -94,7 +94,7 @@ jobs:
       # WES is Ferrum's (ADR-043 profile compute); BRA proxies /ga4gh/wes/v1 to it.
       FERRUM_WES_URL: http://127.0.0.1:8090/ga4gh/wes/v1
       # Pinned by digest; bump with each Ferrum release (deploy/compute/Dockerfile too).
-      FERRUM_COMPUTE_IMAGE: ghcr.io/synapticfour/ferrum:v0.5.3-compute@sha256:1c4b860799c5317e13574bd059c33298c2053cdf94405195782d2697783deeab
+      FERRUM_COMPUTE_IMAGE: ghcr.io/synapticfour/ferrum:v0.5.4-compute@sha256:98d198bf28dc2460edf59d7f4bd2c16d5b141c9b8ced6167f0a34c44045e10f1
       DRS_BASE_URL: http://127.0.0.1:8080/ga4gh/drs/v1
       DEPLOYMENT: test
       ISOLATION_MODE: open
