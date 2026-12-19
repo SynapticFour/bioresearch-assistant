@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+### Changed
+
+- **Ferrum compute base v0.5.4.** `deploy/compute/Dockerfile` and the conformance workflow use `ghcr.io/synapticfour/ferrum:v0.5.4-compute@sha256:98d198bf…`; `VERSIONS.lock` pins Ferrum v0.5.4 (`7b3ff918`). v0.5.4 completes ADR-043 phase 3 with no route or behaviour change.
+
 ## [0.2.19] - 2026-12-18
 
 BRA's workflows now run on Ferrum's `compute` profile, the same way DRS runs on Ferrum (Ferrum ADR-043 phase 3). BRA has no WES of its own any more. Upgrade note: the compose service `ferrum-drs` (SQLite) is replaced by `ferrum` (compute, Postgres `ferrum-db`), which serves DRS and WES. Objects stored with v0.2.18 stay in the old volume until you run `docker compose --profile migrate run --rm drs-migrate --apply` (dry run without `--apply`; start `ferrum-drs-legacy` first). BLAST databases move to the volume `blast_data` (`./setup-blast-db.sh`).
