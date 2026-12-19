@@ -40,6 +40,8 @@ class FAIRExportService:
         db: AsyncSession,
         current_user: dict,
         options: FAIRExportOptions,
+        *,
+        bearer: str | None = None,
     ) -> bytes:
         """Build a FAIR export ZIP from user/team data.
 
@@ -147,9 +149,10 @@ class FAIRExportService:
                     zf.writestr(f"notebooks/{safe_title}.md", content.encode("utf-8"))
 
             if options.include_drs:
-                from app.services.drs_service import list_objects as drs_list_objects
+                from app.services import ferrum_drs
 
-                drs_manifest = drs_list_objects(current_user=current_user)
+                # Ferrum is the DRS: the objects the caller may see there.
+                drs_manifest = await ferrum_drs.list_objects(bearer=bearer)
                 zf.writestr(
                     "drs/manifest.json",
                     json.dumps(drs_manifest, indent=2, ensure_ascii=False).encode("utf-8"),

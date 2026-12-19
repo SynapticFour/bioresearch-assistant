@@ -22,6 +22,8 @@ from app.models.patient_record import PatientRecordModel
 from app.schemas.fair_export import FAIRComplianceReport, FAIRExportOptions
 from app.services.auth_service import extract_roles
 from app.services.fair_export_service import FAIRExportService
+from app.services.ferrum_drs import FerrumDrsError
+from app.services.ferrum_passport import ferrum_bearer
 
 logger = logging.getLogger(__name__)
 
@@ -114,7 +116,13 @@ async def fair_export_download(
 ) -> StreamingResponse:
     """Generate and download FAIR export as ZIP."""
     service = FAIRExportService()
-    zip_bytes = await service.create_export_package(db, current_user, body)
+    try:
+        zip_bytes = await service.create_export_package(
+            db, current_user, body, bearer=ferrum_bearer(request)
+        )
+    except FerrumDrsError as exc:
+        # include_drs reads the manifest from Ferrum, BRA's DRS.
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     logger.info(
         "FAIR export download by user=%s title=%s",
         current_user.get("sub", "dev"),
@@ -151,7 +159,13 @@ async def fair_export_zenodo(
         current_user.get("sub", "dev"),
     )
     service = FAIRExportService()
-    zip_bytes = await service.create_export_package(db, current_user, body.options)
+    try:
+        zip_bytes = await service.create_export_package(
+            db, current_user, body.options, bearer=ferrum_bearer(request)
+        )
+    except FerrumDrsError as exc:
+        # include_drs reads the manifest from Ferrum, BRA's DRS.
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
     def _zenodo_host_allowed(url: str) -> bool:
         host = (urlparse(url).hostname or "").lower()

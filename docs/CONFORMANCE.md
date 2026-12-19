@@ -160,9 +160,8 @@ Wichtig: Für Subset-Tests kann Coverage-Schwellenwert greifen. Nutze daher expl
 cd backend
 
 pytest \
-  tests/test_drs_endpoints.py \
-  tests/test_drs_endpoint_extended.py \
-  tests/test_drs_service.py \
+  tests/test_drs_ferrum_only.py \
+  tests/test_ferrum_backend.py \
   tests/test_blast_service.py \
   tests/test_phenoflow_service.py \
   tests/test_phenopackets.py \
@@ -190,10 +189,7 @@ Die Rust-Referenzimplementierung liefert einige **betriebsreife** Ideen, die hie
 ### DRS
 | Thema | Umsetzung im BioResearch Assistant |
 |--------|--------------------------------------|
-| **Chunk-Streaming + Read-Timeout** | `GET …/stream` liefert Bytes über `iter_object_bytes()` (64 KiB-Chunks, `asyncio.to_thread`, Timeout pro Read) statt großer Range-Reads im RAM. |
-| **Strukturierte Access-Logs** | INFO-Logs mit `extra={drs_event, object_id, client_ip}` bei `get_object`, `get_access`, `stream_*` (kein Dateiinhalt). |
-| **`drs://`-Auflösung** | `resolve_object_identifier()` in `drs_service`: gleicher Host wie `drs_base_url` → interne Objekt-ID. |
-| **`access_url`-Normalisierung** | Modul `drs_access_url.py`: String vs. `{"url":…}` für künftige DB-/Import-Pfade (wie Ferrum `access_url.rs`). |
+| **DRS ist Ferrum** | BRA hat keinen eigenen DRS-Speicher mehr. `/ga4gh/drs/v1` und `/api/v1/drs` werden gestreamt an Ferrum weitergereicht (`ferrum_backend.py`); Streaming, Access-Logs, `drs://`-Auflösung und Access-URLs sind die von Ferrum. BRA-Code liest Objekte über `ferrum_drs.py` mit dem Token des Aufrufers. |
 
 ### WES
 | Thema | Umsetzung |

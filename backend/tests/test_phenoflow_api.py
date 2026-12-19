@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import delete
@@ -66,8 +66,8 @@ async def test_create_and_get_pheno_flow_run(
     await db_session.flush()
 
     monkeypatch.setattr(
-        "app.services.phenoflow_service.get_access_url",
-        lambda object_id, access_id: type("Access", (), {"url": "http://drs/stream"})(),
+        "app.services.phenoflow_service.ferrum_drs.get_access_url",
+        AsyncMock(return_value="http://drs/stream"),
     )
 
     monkeypatch.setattr(
@@ -135,8 +135,8 @@ async def test_list_pheno_flow_runs(async_client, db_session, monkeypatch) -> No
     await db_session.flush()
 
     monkeypatch.setattr(
-        "app.services.phenoflow_service.get_access_url",
-        lambda object_id, access_id: type("Access", (), {"url": "http://drs/stream"})(),
+        "app.services.phenoflow_service.ferrum_drs.get_access_url",
+        AsyncMock(return_value="http://drs/stream"),
     )
     monkeypatch.setattr(
         "app.services.phenoflow_service.ferrum_wes.submit_run",
@@ -196,8 +196,8 @@ async def test_asset_linking_endpoints(
     await db_session.flush()
 
     monkeypatch.setattr(
-        "app.api.v1.endpoints.phenopackets.drs_get_object",
-        lambda object_id, current_user=None: MagicMock(),
+        "app.api.v1.endpoints.phenopackets.ferrum_drs.get_object",
+        AsyncMock(return_value={"id": "asset-link-1.bam"}),
     )
 
     link_req = PhenopacketAssetLinkRequest(

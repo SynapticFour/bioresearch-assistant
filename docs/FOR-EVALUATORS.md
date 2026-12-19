@@ -17,8 +17,7 @@ Apache License, Version 2.0. The software is free under that licence. Paid are s
 | Claim | Evidence |
 |-------|----------|
 | Backend tests | `make prove` (no Docker). Coverage gate is CI (`--cov-fail-under=72`). |
-| Local DRS/WES | BRA’s own `/ga4gh/` surfaces when Ferrum URLs are unset |
-| Optional Ferrum proxy | `FERRUM_DRS_URL` / `FERRUM_WES_URL` — health reports `ga4gh_backend` |
+| Ferrum DRS/WES | `FERRUM_DRS_URL` / `FERRUM_WES_URL` (BRA has no DRS or WES of its own) — health reports `ga4gh_backend` |
 | SBOM | Human-readable [SBOM.md](SBOM.md); machine-readable SBOMs are generated from lockfiles at release |
 
 ## Not tested / not claimed

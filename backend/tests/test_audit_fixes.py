@@ -105,34 +105,6 @@ async def test_fair_score_bonus_only_when_no_recommendations() -> None:
 
 
 @pytest.mark.asyncio
-async def test_drs_list_hides_other_users_objects(tmp_path, monkeypatch) -> None:
-    """DRS listing is scoped; objects without a matching ACL are hidden in user mode."""
-    from app.services import drs_service
-
-    mock_settings = MagicMock()
-    mock_settings.drs_storage_path = str(tmp_path)
-    monkeypatch.setattr("app.services.drs_service.get_settings", lambda: mock_settings)
-    monkeypatch.setattr(
-        "app.services.drs_service.get_scope_filter",
-        lambda user: {"user_id": user.get("sub")},
-    )
-    monkeypatch.setattr(
-        "app.services.drs_service.get_scope_values",
-        lambda user: {"user_id": user.get("sub"), "team_id": None},
-    )
-
-    owner = {"sub": "owner-1"}
-    other = {"sub": "other-2"}
-    object_id = drs_service.register_object("owned.txt", b"secret", current_user=owner)
-    visible = drs_service.list_objects(current_user=owner)
-    hidden = drs_service.list_objects(current_user=other)
-    assert any(item["id"] == object_id for item in visible)
-    assert not any(item["id"] == object_id for item in hidden)
-    assert drs_service.get_object(object_id, current_user=other) is None
-    assert drs_service.get_object(object_id, current_user=owner) is not None
-
-
-@pytest.mark.asyncio
 async def test_health_ready_503_body() -> None:
     """Disconnected DB readiness probe uses HTTP 503 with not_ready payload."""
     from app.core.database import get_db
@@ -270,30 +242,6 @@ async def test_oauth_callback_missing_pkce_verifier_400(unauthed_client: AsyncCl
         )
     assert resp.status_code == 400
     assert "pkce" in resp.json()["detail"].lower()
-
-
-def test_drs_list_pagination(tmp_path, monkeypatch) -> None:
-    """DRS list honors skip/limit after ACL filtering."""
-    from app.services import drs_service
-
-    mock_settings = MagicMock()
-    mock_settings.drs_storage_path = str(tmp_path)
-    monkeypatch.setattr("app.services.drs_service.get_settings", lambda: mock_settings)
-    monkeypatch.setattr(
-        "app.services.drs_service.get_scope_filter",
-        lambda user: {"user_id": user.get("sub")},
-    )
-    monkeypatch.setattr(
-        "app.services.drs_service.get_scope_values",
-        lambda user: {"user_id": user.get("sub"), "team_id": None},
-    )
-    owner = {"sub": "owner-1"}
-    for name in ("a.txt", "b.txt", "c.txt"):
-        drs_service.register_object(name, name.encode(), current_user=owner)
-    page = drs_service.list_objects(current_user=owner, skip=1, limit=1)
-    assert len(page) == 1
-    full = drs_service.list_objects(current_user=owner)
-    assert len(full) == 3
 
 
 def test_phenopacket_hpo_conditions_sqlite_uses_contains() -> None:

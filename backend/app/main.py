@@ -212,7 +212,6 @@ def create_application() -> FastAPI:
 
     # Deprecated old places first: the spec route /objects/{id:path} would match them.
     app.include_router(drs_ep.legacy_router, prefix="/ga4gh/drs/v1")
-    app.include_router(drs_ep.router, prefix="/ga4gh/drs/v1")
     app.include_router(drs_ep.ext_router, prefix="/api/v1/drs")
 
     @app.get("/")

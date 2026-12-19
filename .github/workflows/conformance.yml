@@ -70,10 +70,8 @@ jobs:
         working-directory: backend
         run: >
           pytest
-          tests/test_drs_endpoints.py
-          tests/test_drs_endpoint_extended.py
-          tests/test_drs_service.py
-          tests/test_drs_access_url.py
+          tests/test_drs_ferrum_only.py
+          tests/test_ferrum_backend.py
           tests/test_blast_service.py
           tests/test_phenoflow_service.py
           tests/test_phenopackets.py
@@ -91,8 +89,10 @@ jobs:
       SECRET_KEY: "ci-secret-key-for-tests-min-32-characters-long!!"
       DATABASE_URL: sqlite+aiosqlite:////tmp/bioresearch_helixtest.db
       DRS_STORAGE_PATH: /tmp/bioresearch_helixtest_drs
-      # WES is Ferrum's (ADR-043 profile compute); BRA proxies /ga4gh/wes/v1 to it.
+      # DRS and WES are Ferrum's (ADR-043 profile compute); BRA proxies /ga4gh/drs/v1,
+      # /api/v1/drs and /ga4gh/wes/v1 to it.
       FERRUM_WES_URL: http://127.0.0.1:8090/ga4gh/wes/v1
+      FERRUM_DRS_URL: http://127.0.0.1:8090/ga4gh/drs/v1
       # Pinned by digest; bump with each Ferrum release (deploy/compute/Dockerfile too).
       FERRUM_COMPUTE_IMAGE: ghcr.io/synapticfour/ferrum:v0.5.4-compute@sha256:98d198bf28dc2460edf59d7f4bd2c16d5b141c9b8ced6167f0a34c44045e10f1
       DRS_BASE_URL: http://127.0.0.1:8080/ga4gh/drs/v1
@@ -143,11 +143,6 @@ jobs:
           pip install --retries 5 --timeout 120 --require-hashes --no-deps \
             --extra-index-url https://download.pytorch.org/whl/cpu \
             -r backend/requirements.lock
-
-      - name: Prepare HelixTest DRS object (test-object-1)
-        run: |
-          mkdir -p "$DRS_STORAGE_PATH"
-          printf '%s\n' 'helixtest-conformance-object' > "$DRS_STORAGE_PATH/test-object-1"
 
       - name: Clone and patch HelixTest
         run: |
@@ -203,6 +198,33 @@ jobs:
             sleep 1
           done
           curl -sf http://127.0.0.1:8090/health || { docker logs ferrum | tail -60; exit 1; }
+
+      - name: HelixTest DRS object (test-object-1) in Ferrum
+        env:
+          PGPASSWORD: ferrum
+        run: |
+          # HelixTest asks for test-object-1. Ferrum's ingest assigns its own ids, so the
+          # object is written as Ferrum's ci-profile.sh does for Postgres.
+          printf '%s\n' 'helixtest-conformance-object' > /tmp/test-object-1
+          # The container (uid 65532) created /data/objects with its own permissions.
+          sudo install -d -o 65532 -g 65532 /tmp/ferrum-data/objects/drs
+          sudo install -o 65532 -g 65532 -m 0644 /tmp/test-object-1 \
+            /tmp/ferrum-data/objects/drs/test-object-1
+          sha="$(sha256sum /tmp/test-object-1 | cut -d' ' -f1)"
+          size="$(wc -c < /tmp/test-object-1 | tr -d '[:space:]')"
+          psql -h 127.0.0.1 -U ferrum ferrum -v ON_ERROR_STOP=1 -q <<SQL
+          INSERT INTO drs_objects (id, name, description, size, mime_type, is_bundle, aliases)
+          VALUES ('test-object-1', 'HelixTest synthetic object', 'Synthetic bytes for DRS id test-object-1.',
+                  ${size}, 'text/plain', false, '[]'::jsonb);
+          INSERT INTO drs_checksums (object_id, type, checksum) VALUES ('test-object-1', 'sha256', '${sha}');
+          INSERT INTO drs_access_methods (object_id, type, access_id, access_url, headers)
+          VALUES ('test-object-1', 'https', 'access-test-object-1',
+                  '{"url":"http://127.0.0.1:8090/api/v1/drs/objects/test-object-1/stream"}'::jsonb, '[]'::jsonb);
+          INSERT INTO storage_references (object_id, storage_backend, storage_key, is_encrypted)
+          VALUES ('test-object-1', 'local', 'drs/test-object-1', false);
+          SQL
+          curl -sf -H "Authorization: Bearer $TEST_BEARER" \
+            http://127.0.0.1:8090/ga4gh/drs/v1/objects/test-object-1
 
       - name: Alembic migrate and start API on :8080
         working-directory: backend

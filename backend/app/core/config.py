@@ -79,10 +79,10 @@ class Settings(BaseSettings):
         validation_alias="SOLUM_SUBJECT_CAPABILITY",
     )
 
-    # Ferrum institutional DRS/WES (optional). Empty = BRA's local GA4GH surface.
+    # Ferrum DRS/WES: BRA has neither of its own. Unset (and no service registry) = 503.
     ferrum_drs_url: str | None = Field(
         default=None,
-        description="Ferrum DRS base including /ga4gh/drs/v1; when set, BRA proxies DRS to Ferrum",
+        description="Ferrum DRS base including /ga4gh/drs/v1 (BRA's DRS, proxied); required",
         validation_alias="FERRUM_DRS_URL",
     )
     ferrum_wes_url: str | None = Field(

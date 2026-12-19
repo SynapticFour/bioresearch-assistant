@@ -35,7 +35,8 @@ from app.schemas.phenopackets import (
     PatientData,
     ValidationResult,
 )
-from app.services.drs_service import get_object as drs_get_object
+from app.services import ferrum_drs
+from app.services.ferrum_passport import ferrum_bearer
 from app.services.hpo_service import HPOService
 from app.services.phenopacket_service import (
     create_phenopacket,
@@ -206,6 +207,7 @@ async def list_phenopacket_assets(
 async def link_phenopacket_asset(
     id: str,
     body: PhenopacketAssetLinkRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user),
 ) -> PhenopacketAssetLinkResponse:
@@ -220,7 +222,13 @@ async def link_phenopacket_asset(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Phenopacket not found")
 
     # Validate that the DRS object exists (no actual byte streaming here).
-    obj = drs_get_object(body.drs_object_id, current_user=current_user)
+    # Ferrum is the DRS; the caller's token is forwarded, so Ferrum's owner isolation applies.
+    try:
+        obj = await ferrum_drs.get_object(
+            bearer=ferrum_bearer(request), object_id=body.drs_object_id
+        )
+    except ferrum_drs.FerrumDrsError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     if obj is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="DRS object not found")
 
