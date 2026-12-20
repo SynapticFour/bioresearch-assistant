@@ -21,7 +21,7 @@ The SPDX identifier is Apache-2.0.
 
 ## Limits
 
-- Early use, on the 0.2.x line. The latest release tag is `v0.2.19`. The version is set in one place, `backend/app/__init__.py`; `backend/pyproject.toml`, `frontend/package.json` and the Docker build defaults carry the same value, and a test checks that. `/api/v1/health`, the Gaia-X compliance document and the DRS and WES service-info report it; release images report their tag. The default branch can be ahead of the latest tag. Registry: BRA-MATURITY-001.
+- Early use, on the 0.2.x line. The latest release tag is `v0.2.20`. The version is set in one place, `backend/app/__init__.py`; `backend/pyproject.toml`, `frontend/package.json` and the Docker build defaults carry the same value, and a test checks that. `/api/v1/health`, the Gaia-X compliance document and the DRS and WES service-info report it; release images report their tag. The default branch can be ahead of the latest tag. Registry: BRA-MATURITY-001.
 - There is no Gaia-X certification and no GDPR certification. The API reports `gaia_x_ready: false`. Alignment notes are in [docs/GAIA-X-ALIGNMENT.md](docs/GAIA-X-ALIGNMENT.md) and [docs/COMPLIANCE.md](docs/COMPLIANCE.md). HelixTest CI is not a GA4GH certification. Registry: BRA-MATURITY-001.
 - The literature flow is present in the code. This page does not record an end-to-end run from the search to the answer. A question needs saved texts that already have vectors. The source list on an answer is the papers placed in the context. It is not a check that every sentence comes from those papers. Read the sources. Registry: BRA-FLOW-001.
 - It does not make a clinical decision. Registry: BRA-USE-001.
