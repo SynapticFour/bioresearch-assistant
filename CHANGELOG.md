@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+- Pin Ferrum v0.5.6 (`6d32cd11`).
+
 - **Ferrum compute base v0.5.5.** `deploy/compute/Dockerfile` and the conformance workflow use `ghcr.io/synapticfour/ferrum:v0.5.5-compute@sha256:b634978a…`; `VERSIONS.lock` pins Ferrum v0.5.5 (`5f510ae6`). v0.5.5 adds the pathogen sample metadata (F1) and one shared migration (a database it migrated cannot be opened by v0.5.4); no route BRA uses changes.
 
 ## [0.2.20] - 2026-12-20
