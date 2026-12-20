@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+- **Ferrum compute base v0.5.5.** `deploy/compute/Dockerfile` and the conformance workflow use `ghcr.io/synapticfour/ferrum:v0.5.5-compute@sha256:b634978a…`; `VERSIONS.lock` pins Ferrum v0.5.5 (`5f510ae6`). v0.5.5 adds the pathogen sample metadata (F1) and one shared migration (a database it migrated cannot be opened by v0.5.4); no route BRA uses changes.
+
 ## [0.2.20] - 2026-12-20
 
 BRA's DRS is Ferrum's, as its WES already is: the built-in Python DRS is removed. Upgrade note: an install without `FERRUM_DRS_URL` (or a service registry) answers 503 on every DRS request from this version on. The compose files already set it. Objects a native install kept under `DRS_STORAGE_PATH` move to Ferrum with `backend/scripts/import_drs_to_ferrum.py` (dry run without `--apply`).
