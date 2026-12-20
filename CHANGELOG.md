@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+## [0.2.20] - 2026-12-20
+
 BRA's DRS is Ferrum's, as its WES already is: the built-in Python DRS is removed. Upgrade note: an install without `FERRUM_DRS_URL` (or a service registry) answers 503 on every DRS request from this version on. The compose files already set it. Objects a native install kept under `DRS_STORAGE_PATH` move to Ferrum with `backend/scripts/import_drs_to_ferrum.py` (dry run without `--apply`).
 
 ### Removed
