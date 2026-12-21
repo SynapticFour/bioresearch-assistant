@@ -5,7 +5,7 @@
 #   docker build -f deploy/compute/Dockerfile -t bioresearch-assistant-compute .
 #
 # Published as ghcr.io/synapticfour/bioresearch-assistant-compute:<BRA tag> by release.yml.
-ARG FERRUM_COMPUTE_IMAGE=ghcr.io/synapticfour/ferrum:v0.5.7-compute@sha256:c734f1cbc3829939d5001eaa84ab169fcca48092374e6e69c13a5f2ba433d89e
+ARG FERRUM_COMPUTE_IMAGE=ghcr.io/synapticfour/ferrum:v0.5.8-compute@sha256:1f9d9ef70fdb9afd7543e328bad6e90a1cf8e07d507e278738986fc344ced520
 FROM ${FERRUM_COMPUTE_IMAGE}
 
 USER root
