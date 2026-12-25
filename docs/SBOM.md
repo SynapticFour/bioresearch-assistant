@@ -79,6 +79,8 @@ Dated 2026-08-15 (`pip-audit -r backend/requirements.lock`, `npm audit --omit=de
 | python-ecdsa Minerva (no planned fix) | **Removed** — JWT via PyJWT + cryptography. |
 | pytest <9.0.3 | **Patched** — `pytest>=9.0.3` with `pytest-asyncio>=1.3`. |
 | transformers 4.57.x (`PYSEC-2025-217`, `PYSEC-2026-2288/2289/2290`, `CVE-2026-9856`) | **Residual** — `sentence-transformers` 2.x cannot take transformers 5. CI ignores these IDs. The app loads a pinned public embedding model, not untrusted checkpoints. Revisit when upgrading sentence-transformers. |
+| transformers 4.57.6 (`CVE-2026-145808`, added 2026-12-25) | **Residual, not reachable** — the flaw is in the `transformers serve` command (fixed in 5.25.0). BRA never starts it. Do not run `transformers serve` from this environment. Revisit when upgrading sentence-transformers. |
+| Pillow 13.0.0 (`CVE-2026-137940`, added 2026-12-25) | **Residual, not reachable** — crash in `ImageMath` integer division. Neither BRA nor the locked packages searched call it (`torch` and the spaCy model wheels were not searched). Remove the exception once Pillow 13.1.0 is on PyPI. |
 | react-router-dom 6 moderate CVEs | **Residual** — v7 is a breaking upgrade, not taken. CI fails on production `high+` only. |
 
 Dependabot is **disabled** (file removed) so unreviewed majors are not auto-opened. Operators patch from CI supply-chain and the infra monthly hygiene log.

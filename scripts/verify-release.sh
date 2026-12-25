@@ -28,6 +28,11 @@ if [[ -n "$PIP_AUDIT" ]]; then
   #   PYSEC-2026-4174 transformers custom generation code before trust consent,
   #                   no fixed version listed
   #   PYSEC-2026-4164 sentence-transformers trust_remote_code bypass, fix 5.6.0
+  #   CVE-2026-145808 `transformers serve` ignores the pinned model, fix 5.25.0;
+  #                   BRA never starts that command
+  # Not a Hugging Face pin:
+  #   CVE-2026-137940 Pillow ImageMath crash; nothing here calls ImageMath.
+  #                   Remove once Pillow 13.1.0 is on PyPI.
   # spaCy model wheels are not on PyPI; pip-audit skips them.
   "$PIP_AUDIT" --extra-index-url https://download.pytorch.org/whl/cpu \
     -r backend/requirements.lock \
@@ -38,7 +43,9 @@ if [[ -n "$PIP_AUDIT" ]]; then
     --ignore-vuln CVE-2026-9856 \
     --ignore-vuln PYSEC-2026-3929 \
     --ignore-vuln PYSEC-2026-4174 \
-    --ignore-vuln PYSEC-2026-4164
+    --ignore-vuln PYSEC-2026-4164 \
+    --ignore-vuln CVE-2026-145808 \
+    --ignore-vuln CVE-2026-137940
 else
   echo "verify-release: pip-audit not installed; skipped (pip install pip-audit)"
 fi
