@@ -72,7 +72,11 @@ def create_application() -> FastAPI:
     settings = get_settings()
     settings.assert_runtime_hardened()
 
-    expose_docs = settings.allows_unauthenticated_dev or settings.debug
+    # Tied to its own setting, not to dev mode. Coupling the API's description to
+    # "unauthenticated local deploy" meant the document existed only where nobody
+    # needed it: on the hardened demo, where integrators actually look, there was
+    # none at all.
+    expose_docs = settings.expose_api_docs
     app = FastAPI(
         title=settings.app_name,
         description=(

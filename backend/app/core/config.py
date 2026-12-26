@@ -46,6 +46,16 @@ class Settings(BaseSettings):
         validation_alias="APP_VERSION",
     )
     debug: bool = Field(default=False, description="Enable debug mode")
+    expose_api_docs: bool = Field(
+        default=True,
+        description=(
+            "Serve /openapi.json, /docs and /redoc. On by default: the document says "
+            "which endpoints exist and what shape they take, which a client must know "
+            "anyway, and an integrator has to read an API before anyone issues them "
+            "credentials. Set EXPOSE_API_DOCS=false where enumerating the surface is "
+            "itself a concern."
+        ),
+    )
     environment: str = Field(default="development", description="Environment name")
     deployment: str = Field(
         default="",
