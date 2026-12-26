@@ -21,7 +21,7 @@ export default function NotebookPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tagFilter, setTagFilter] = useState("");
 
-  const { data: listData, isLoading: listLoading } = useQuery({
+  const { data: listData, isLoading: listLoading, isError: listFailed } = useQuery({
     queryKey: ["notebooks", { search, tag: tagFilter, skip: 0, limit: 50 }],
     queryFn: () =>
       notebooksApi.list({ search: search || undefined, tag: tagFilter || undefined, limit: 50 }),
@@ -93,8 +93,15 @@ export default function NotebookPage() {
             </div>
           ) : (
             <ul className="flex-1 overflow-y-auto space-y-1">
+              {/* A failed request defaults the list to empty, so "no notebooks" was
+                  shown to someone whose notebooks were simply unreachable. An empty
+                  list is a statement; this says which statement it is. */}
               {notebooks.length === 0 && (
-                <li className="py-4 text-center text-sm text-slate-500">Keine Notizbücher</li>
+                <li className="py-4 text-center text-sm text-slate-500" role="status">
+                  {listFailed
+                    ? "Die Notizbücher konnten nicht geladen werden."
+                    : "Keine Notizbücher"}
+                </li>
               )}
               {notebooks.map((nb) => (
                 <li key={nb.id}>
