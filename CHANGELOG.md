@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+## [0.2.21] - 2026-12-26
+
 - Pin Ferrum v0.5.7 (`9fde0000`).
 
 - Pin Ferrum v0.5.6 (`6d32cd11`).
