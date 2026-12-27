@@ -94,7 +94,7 @@ jobs:
       FERRUM_WES_URL: http://127.0.0.1:8090/ga4gh/wes/v1
       FERRUM_DRS_URL: http://127.0.0.1:8090/ga4gh/drs/v1
       # Pinned by digest; bump with each Ferrum release (deploy/compute/Dockerfile too).
-      FERRUM_COMPUTE_IMAGE: ghcr.io/synapticfour/ferrum:v0.5.17-compute@sha256:40c2e84cce909286d126876df4bfb36024f646bfd77b193f5c63f8adc57c9486
+      FERRUM_COMPUTE_IMAGE: ghcr.io/synapticfour/ferrum:v0.5.18-compute@sha256:899645d100e1a1867860fc42b4f82b3058732c724587643edca9a27748331c3d
       DRS_BASE_URL: http://127.0.0.1:8080/ga4gh/drs/v1
       DEPLOYMENT: test
       ISOLATION_MODE: open
