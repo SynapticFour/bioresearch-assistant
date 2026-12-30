@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+## [0.2.23] - 2026-12-30
+
 ### Fixed
 
 - **The compute image is built on the pinned Ferrum again.** `deploy/compute/Dockerfile` stayed at Ferrum v0.5.10 while `VERSIONS.lock` and the conformance workflow moved on, so `bioresearch-assistant-compute` v0.2.21 and v0.2.22 contain Ferrum v0.5.10. They lack every Ferrum fix since then, among them the access rules for htsget (v0.5.16), attachments that could run as the workflow engine, and cut-off downloads that looked complete (both v0.5.19). Now v0.5.20. **Move to this release if you run BRA with its compute image.**
