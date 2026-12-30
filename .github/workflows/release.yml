@@ -43,6 +43,11 @@ jobs:
           echo "BRA_VERSION=${TAG}" >> "$GITHUB_ENV"
           echo "Release version: ${TAG}"
 
+      # v0.2.22 was tagged on code that says 0.2.20. The images were right, because they
+      # take the number from the tag; a build from the source is not.
+      - name: The code carries the version of the tag
+        run: bash scripts/check-version-matches-tag.sh "${BRA_RELEASE_VERSION}"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
