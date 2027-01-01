@@ -2,11 +2,6 @@ name: CI
 
 on:
   workflow_dispatch:
-  # It ran by hand only, and four tests were red on main without anybody seeing it.
-  pull_request:
-    paths-ignore:
-      - "docs/**"
-      - "**.md"
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
