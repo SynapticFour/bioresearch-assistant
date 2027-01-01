@@ -9,7 +9,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 
 if [ "$1" = production ]; then
-  compute="$(sed -n 's/.*{BRA_COMPUTE_IMAGE:-\(.*\):\${BRA_VERSION:-\(v[0-9.]*\)}}.*/\1:\2/p' docker-compose.full.yml)"
+  compute=bioresearch-assistant-compute:local   # built by `make up` before
   cp .env.example .env
   for s in BRA_VERSION=vci "DB_PASSWORD=$(openssl rand -hex 24)" \
     "PSEUDONYMIZATION_ENCRYPTION_KEY=$(openssl rand -hex 32)" \
@@ -17,7 +17,6 @@ if [ "$1" = production ]; then
     sed -i "/^${s%%=*}=/d" .env
     echo "$s" >>.env
   done
-  docker pull -q "$compute"
   docker pull -q "$(sed -n 's/^ *image: \(.*pgvector.*\)/\1/p' docker-compose.prod.yml | head -1)"
   ./install.sh --offline
   curl -fsS "$page" | grep -qi "<html" || fail "no page"

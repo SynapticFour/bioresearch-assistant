@@ -53,7 +53,7 @@ Für die Entwicklung der Oberfläche mit Vite meist `5173`.
 | Komponente | Docker Image | Beschreibung |
 |---|---|---|
 | PostgreSQL + pgvector | pgvector/pgvector:pg16 | Datenbank mit Vektorsuche |
-| Ferrum | bioresearch-assistant-compute | DRS und WES; BLAST und Nextflow laufen darin |
+| Ferrum | lokal gebaut, aus Ferrums Image | DRS und WES; BLAST und Nextflow laufen darin |
 | Backend | lokal gebaut | FastAPI, Python 3.12 |
 | Oberfläche | lokal gebaut | React + nginx |
 | Ollama | ollama/ollama | Lokales Sprachmodell, abwählbar |

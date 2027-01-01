@@ -7,11 +7,13 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+## [0.2.24] - 2027-01-01
+
 ### Fixed
 
 Found on 2027-01-01 by following the guides on an empty computer. CI now does the same on every pull request (`first-start`).
 
-- **BRA starts on a computer that never ran it.** None of the compose files loaded without `FERRUM_DRS_ADMIN_SECRET`, which only the migration of old DRS data needs: Compose checks required variables in every service, also in profiles nobody asked for. The full stack also required `BRA_VERSION` without saying so.
+- **BRA starts on a computer that never ran it.** None of the compose files loaded without `FERRUM_DRS_ADMIN_SECRET`, which only the migration of old DRS data needs: Compose checks required variables in every service, also in profiles nobody asked for. The full stack also required `BRA_VERSION` without saying so; it now builds its Ferrum image from the checkout.
 - **The installer writes settings that the backend accepts.** It wrote `ENVIRONMENT=production` with `DEPLOYMENT=local`, which the backend refuses, and replaced `docker-compose.full.yml` by a file of its own without Ferrum, so files and workflows answered 503. It now starts the file from the repository. An existing `.env` is completed and never overwritten; the settings of an old installer are repaired.
 - **The installer never deletes a database on its own.** With another password in `.env` it removed all volumes and began anew. It now stops and says what to do.
 - **The local stack listens on this computer only** (`BIND_ADDRESS`), because nobody signs in there. In production Ollama is no longer reachable from outside.

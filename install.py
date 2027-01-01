@@ -277,7 +277,7 @@ def wait_for_backend(port: str, seconds: int = 180) -> bool:
 def up(directory: Path, build: bool) -> None:
     env = read_env(directory / ".env")
     if build:
-        step("Baue Backend und Oberfläche (beim ersten Mal 10 bis 20 Minuten)")
+        step("Baue Ferrum, Backend und Oberfläche (beim ersten Mal 10 bis 20 Minuten)")
         must(
             compose(directory, "build"), "Der Bau der Images ist fehlgeschlagen", directory
         )

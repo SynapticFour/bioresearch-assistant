@@ -18,7 +18,7 @@ If the tests pass, the last line is `BRA prove OK. Live stack: make up`. The cov
 make up
 ```
 
-The first start writes `.env` with new passwords and keys, builds two images (10 to 20 minutes) and loads the language model last. `make install` does the same and asks for ports, model and isolation first. A second run keeps every setting in `.env`. After start:
+The first start writes `.env` with new passwords and keys, builds three images (10 to 20 minutes) and loads the language model last. `make install` does the same and asks for ports, model and isolation first. A second run keeps every setting in `.env`. After start:
 
 - Frontend: http://localhost:3000
 - Backend API: http://localhost:8000

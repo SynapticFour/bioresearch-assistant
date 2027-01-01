@@ -13,6 +13,6 @@ repo_url    = "https://github.com/SynapticFour/bioresearch-assistant.git"
 repo_ref    = "main"
 install_dir = "/opt/bioresearch"
 
-backend_image  = "ghcr.io/synapticfour/bioresearch-assistant-backend:v0.2.23"
-frontend_image = "ghcr.io/synapticfour/bioresearch-assistant-frontend:v0.2.23"
+backend_image  = "ghcr.io/synapticfour/bioresearch-assistant-backend:v0.2.24"
+frontend_image = "ghcr.io/synapticfour/bioresearch-assistant-frontend:v0.2.24"
 docker_platform = "linux/amd64"
