@@ -1,8 +1,9 @@
 """Passport forwarded to Ferrum and the execution gate.
 
 The bearer is the caller's broker passport, from the Authorization header or
-the session cookie. A static ``FERRUM_BEARER_TOKEN`` is used only when the
-request carries none. This process does not sign in as a shared persona.
+the session cookie. A static ``FERRUM_BEARER_TOKEN`` is used only where BRA runs
+without sign-in (local development): with sign-in on, a request without a passport
+is a stranger's, and must not reach Ferrum with the operator's rights.
 """
 
 from __future__ import annotations
@@ -27,10 +28,12 @@ def passport_from_request(request: Request) -> str | None:
 
 
 def ferrum_bearer(request: Request | None = None) -> str | None:
-    """Caller passport, else the static operator token, else None."""
+    """Caller passport; without sign-in the static operator token; else None."""
     if request is not None:
         token = passport_from_request(request)
         if token:
             return token
+        if get_settings().auth_enabled:
+            return None
     static = (get_settings().ferrum_bearer_token or "").strip()
     return static or None

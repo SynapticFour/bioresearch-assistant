@@ -544,7 +544,7 @@ curl -s -X POST "http://localhost:8000/api/v1/drs/ingest/file" \
 
 #### POST /api/v1/drs/ingest/path
 
-Eine Datei registrieren, die schon im DRS-Speicher liegt (nur BRA). Form: `name`, `path` (relativ) oder `server_path` (absolut, unter dem DRS-Speicher).
+Eine Datei registrieren, die schon im DRS-Speicher liegt (nur BRA). Form: `name`, `path` (relativ) oder `server_path` (absolut, unter dem DRS-Speicher). Nur für Admins: Dort liegen Dateien aller Personen, und die Kopie in Ferrum gehört dem Aufrufer.
 
 ---
 
@@ -896,6 +896,8 @@ FHIR-Bundle-Artefakt eines abgeschlossenen Jobs herunterladen.
 Per-User Jobzahlen nach Status.
 
 #### POST /api/v1/terminology/overrides
+
+Nur für Admins (auch `DELETE`): Eine Zuordnung gilt für die Exporte aller. Lesen dürfen alle Angemeldeten.
 
 Kuratierte Override-Regel für Terminologie-Mapping anlegen/ersetzen.
 

@@ -36,6 +36,7 @@ from app.schemas.phenopackets import (
     ValidationResult,
 )
 from app.services import ferrum_drs
+from app.services.auth_service import extract_roles
 from app.services.ferrum_passport import ferrum_bearer
 from app.services.hpo_service import HPOService
 from app.services.phenopacket_service import (
@@ -464,9 +465,21 @@ async def phenopacket_solum_subject_link(
             detail="Authenticated user has no subject id for Solum actor",
         )
     purpose = (body.purpose or settings.solum_subject_purpose).strip()
-    caps = body.capability or [
-        c.strip() for c in settings.solum_subject_capability.split(",") if c.strip()
-    ]
+    # BRA speaks to Solum with its own token. What it may do there is the operator's choice,
+    # and a caller's record links to the caller's patient only.
+    allowed = [c.strip() for c in settings.solum_subject_capability.split(",") if c.strip()]
+    caps = body.capability or allowed
+    other_subject = body.solum_subject_id and body.solum_subject_id.strip() != pseudonym_id
+    if "admin" not in extract_roles(current_user) and (
+        other_subject or not set(caps) <= set(allowed)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Another subject or other Solum capabilities than SOLUM_SUBJECT_CAPABILITY "
+                "are for administrators"
+            ),
+        )
     try:
         payload = build_subject_link_payload(
             phenopacket_id=pseudonym_id,

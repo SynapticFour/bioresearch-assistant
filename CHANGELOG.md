@@ -7,6 +7,23 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+### Security
+
+Found on 2027-01-01 by asking every route as a stranger and as an ordinary signed-in person. All of it was in v0.2.23 and earlier. From now on `backend/tests/test_who_may_do_what.py` asks the same questions, and a new route without a sign-in fails there.
+
+**Possible without signing in:**
+
+- **With `FERRUM_BEARER_TOKEN` set, a stranger reached Ferrum with the operator's token.** For files, `Authorization: Bearer x` was enough; for workflows no header was needed. BRA checked only that something stood there and then used the operator's token, because `x` is not a passport. Now a request without a passport gets 401 when sign-in is on, and the operator's token is used only where BRA runs without sign-in. **If you had set it and others could reach BRA, replace that token.**
+
+**Possible for everyone who was signed in:**
+
+- **Changing the code mappings of all exports** (`/terminology/overrides`), also those of other people's hospital exports. Now for administrators. Check yours with `GET /api/v1/terminology/overrides`; `created_by_user_id` says who made each one.
+- **Copying any file under `DRS_STORAGE_PATH` into one's own files** (`/api/v1/drs/ingest/path`), if its name was known. Now for administrators.
+- **Naming another patient, or more rights, when linking a record to Solum**: BRA speaks to Solum with its own token. Now the caller's own record and the capabilities in `SOLUM_SUBJECT_CAPABILITY`; anything else is for administrators.
+- **Leaving Ferrum's file and workflow routes with `..` in the path**, and reaching its others, with the caller's own token. Now 400.
+- **With a typing error in `DEPSEUDO_ACCESS`, everyone who knew a mapping id could turn pseudonyms back into names.** An unknown value now means `owner`.
+- **A Keycloak role `admin` of another program counted as administrator of BRA** if the token had no realm roles. Only roles of BRA's own client (`OIDC_CLIENT_ID`) count now.
+
 ## [0.2.23] - 2026-12-30
 
 ### Fixed
