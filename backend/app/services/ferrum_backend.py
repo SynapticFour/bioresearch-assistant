@@ -12,16 +12,18 @@ no equivalent for (``_BRA_ONLY_DRS``).
 from __future__ import annotations
 
 import logging
+import re
 import socket
 from collections.abc import AsyncIterator
 from pathlib import Path
+from urllib.parse import unquote
 
 import httpx
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from app.core.config import Settings, get_settings
-from app.services.ferrum_passport import ferrum_bearer
+from app.services.ferrum_passport import ferrum_bearer, passport_from_request
 from app.services.service_registry import RegistryLookupError, lookup_service_url
 
 logger = logging.getLogger(__name__)
@@ -102,18 +104,22 @@ async def maybe_proxy_ferrum(request: Request) -> Response | None:
     """Proxy DRS/WES to Ferrum when a URL is configured or resolved; else ``None``."""
     settings = get_settings()
     path = request.url.path
-    is_drs = path.startswith(_DRS_PREFIX) or path.startswith(_DRS_API_PREFIX)
+    is_drs = _below(path, _DRS_PREFIX) or _below(path, _DRS_API_PREFIX)
     bra_only = any(path.endswith(suffix) for suffix in _BRA_ONLY_DRS)
     wants_drs = is_drs and not bra_only
-    wants_wes = path.startswith(_WES_PREFIX) and (
+    wants_wes = _below(path, _WES_PREFIX) and (
         settings.service_registry_url or settings.ferrum_wes_url
     )
     if not wants_drs and not wants_wes:
         return None
+    if _leaves_its_folder(request.scope.get("path", path)):
+        return JSONResponse(status_code=400, content={"detail": "Unexpected path"})
+    if denied := _sign_in_required(request, settings):
+        # What a workflow service says about itself is public, as on Ferrum.
+        if not (request.method == "GET" and path == f"{_WES_PREFIX}/service-info"):
+            return denied
     bearer = ferrum_bearer(request)
     if wants_drs:
-        if denied := _sign_in_required(request, settings):
-            return denied
         if not ferrum_drs_configured(settings):
             return JSONResponse(status_code=503, content={"detail": DRS_NOT_CONFIGURED})
         base, from_registry = await _resolve_base(
@@ -154,20 +160,32 @@ async def maybe_proxy_ferrum(request: Request) -> Response | None:
     return None
 
 
+def _below(path: str, prefix: str) -> bool:
+    return path == prefix or path.startswith(prefix + "/")
+
+
+def _leaves_its_folder(path: str) -> bool:
+    """True for dot segments and backslashes, also when they are escaped once more.
+
+    The HTTP client resolves ``..``, so such a path would reach Ferrum's other routes.
+    """
+    plain = unquote(unquote(path))
+    return any(part in (".", "..") for part in re.split(r"[/\\]", plain)) or "\\" in plain
+
+
 def _sign_in_required(request: Request, settings: Settings) -> Response | None:
     """401 unless the caller brings a token (BRA's DRS contract, as ``get_current_user``).
 
     Ferrum may serve metadata of unbound objects anonymously (Ferrum ADR-030); BRA's
-    DRS routes always required sign-in, so the proxy keeps that. Ferrum verifies the
-    token itself. Without OIDC only explicit dev deployments pass.
+    DRS and WES routes require sign-in. The token has to have the form of a passport:
+    it is the one that is forwarded, and Ferrum verifies it. Without OIDC only explicit
+    dev deployments pass.
     """
     if not settings.auth_enabled:
         if settings.allows_unauthenticated_dev and settings.is_production_runtime is not True:
             return None
     else:
-        header = request.headers.get("authorization") or ""
-        has_bearer = header.lower().startswith("bearer ") and header[7:].strip()
-        if has_bearer or request.cookies.get(settings.session_cookie_name):
+        if passport_from_request(request):
             return None
     return JSONResponse(
         status_code=401,

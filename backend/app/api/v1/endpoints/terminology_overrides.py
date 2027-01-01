@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, require_admin
 from app.core.database import get_db
 from app.core.limiter import limiter
 from app.models.terminology_mapping_override import TerminologyMappingOverride
@@ -56,9 +56,9 @@ async def create_terminology_override(
     request: Request,
     body: TerminologyOverrideCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_admin),
 ) -> TerminologyOverrideRead:
-    """Create or replace an override for (module, raw_id)."""
+    """Create or replace an override for (module, raw_id). It applies to everyone's exports."""
     uid = current_user.get("sub")
     row = await tov_svc.upsert_override(
         db,
@@ -79,7 +79,7 @@ async def delete_terminology_override(
     request: Request,
     override_id: str,
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_admin),
 ) -> None:
     """Deactivate an override (soft delete)."""
     _ = current_user

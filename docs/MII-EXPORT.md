@@ -29,7 +29,7 @@ Base prefix: `/api/v1`
   Per-user status counts for export jobs.
 - `POST /consents` / `GET /consents` / `POST /consents/{id}/withdraw`  
   Research consent management.
-- `POST /terminology/overrides`, `GET /terminology/overrides`, `DELETE /terminology/overrides/{override_id}`  
+- `POST /terminology/overrides`, `GET /terminology/overrides`, `DELETE /terminology/overrides/{override_id}` (Ändern und Löschen nur für Admins)  
   Managed terminology mapping overrides.
 
 ## Export behavior

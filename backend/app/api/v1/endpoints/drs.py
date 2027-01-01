@@ -8,7 +8,7 @@ Ferrum's DRS API (ADR-042 layout) through BRA. BRA serves only:
   (nothing is stored). The old place ``/ga4gh/drs/v1/objects/extract-metadata`` answers
   until the sunset date with deprecation headers (``app.core.deprecation``).
 - ``POST /api/v1/drs/ingest/path``: uploads a file that is already on the server, under
-  ``DRS_STORAGE_PATH``, to Ferrum as the caller.
+  ``DRS_STORAGE_PATH``, to Ferrum as the caller. For administrators.
 """
 
 import logging
@@ -27,7 +27,7 @@ from fastapi import (
 )
 from starlette.responses import Response
 
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, require_admin
 from app.core.config import get_settings
 from app.schemas.drs import DrsObject
 from app.services.ferrum_backend import ingest_file_to_ferrum
@@ -109,8 +109,9 @@ async def ingest_path_v1(
     name: str = Form("registered"),
     path: str | None = Form(default=None),
     server_path: str | None = Form(default=None),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_admin),
 ) -> DrsObject | Response:
+    """For administrators: the folder holds files of everyone, and the copy is the caller's."""
     if not (path or server_path):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="path oder server_path angeben"

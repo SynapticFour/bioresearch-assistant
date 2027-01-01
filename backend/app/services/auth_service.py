@@ -32,14 +32,13 @@ def extract_roles(claims: dict[str, Any]) -> list[str]:
         realm_roles = realm.get("roles")
         if isinstance(realm_roles, list) and realm_roles:
             return [str(r) for r in realm_roles if r]
+    # Keycloak lists the roles of every client here. An administrator of another program is
+    # not one of this program.
     resource = claims.get("resource_access")
     if isinstance(resource, dict):
-        collected: list[str] = []
-        for entry in resource.values():
-            if isinstance(entry, dict) and isinstance(entry.get("roles"), list):
-                collected.extend(str(r) for r in entry["roles"] if r)
-        if collected:
-            return collected
+        entry = resource.get(get_settings().oidc_client_id)
+        if isinstance(entry, dict) and isinstance(entry.get("roles"), list):
+            return [str(r) for r in entry["roles"] if r]
     return []
 
 

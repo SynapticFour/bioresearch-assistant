@@ -219,16 +219,15 @@ async def reverse_pseudonymization(
             detail="Mapping unterstützt keine De-Pseudonymisierung (kein gespeicherter Text)",
         )
 
-    depseudo_access = getattr(settings, "depseudo_access", "owner")
+    depseudo_access = (settings.depseudo_access or "").strip().lower()
     sub = current_user.get("sub") or ""
+    if not sub:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="De-Pseudonymisierung braucht eine angemeldete Person",
+        )
 
-    if depseudo_access == "owner":
-        if (mapping.user_id or "") != sub:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Nur der ursprüngliche User darf de-pseudonymisieren",
-            )
-    elif depseudo_access == "team":
+    if depseudo_access == "team":
         team_id = extract_team_id(current_user)
         if (mapping.team_id or "") != team_id:
             raise HTTPException(
@@ -241,6 +240,12 @@ async def reverse_pseudonymization(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Nur Admins dürfen de-pseudonymisieren",
             )
+    # "owner", and every value that is none of the three: a typing error must not open this.
+    elif mapping.user_id != sub:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Nur der ursprüngliche User darf de-pseudonymisieren",
+        )
 
     operation_id = uuid.uuid4().hex
     audit_row = AuditLog(
