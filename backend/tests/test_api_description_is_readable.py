@@ -12,22 +12,25 @@ does remove it -- so an operator who has a reason to hide the surface still can.
 
 from __future__ import annotations
 
-import importlib
 import pathlib
 
+import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.main import create_application
 
-def _app(monkeypatch, expose: bool | None = None):
+
+def _app(monkeypatch: pytest.MonkeyPatch, expose: bool | None = None) -> FastAPI:
     """A fresh app, because the docs routes are decided when FastAPI is constructed."""
     if expose is not None:
         monkeypatch.setenv("EXPOSE_API_DOCS", "true" if expose else "false")
     from app.core import config
 
     config.get_settings.cache_clear()
-    main = importlib.import_module("app.main")
-    importlib.reload(main)
-    return main.app
+    # Not a reload of app.main: later tests would then set their overrides on another app
+    # than the one their client talks to.
+    return create_application()
 
 
 def test_the_document_is_served_by_default(monkeypatch) -> None:
