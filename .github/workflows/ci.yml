@@ -59,6 +59,46 @@ jobs:
         # Existing coverage.xml floor ~73%; raise toward 80 when tests allow.
         run: pytest tests/ -v --cov=app --cov-report=xml --cov-report=term-missing --cov-fail-under=72
 
+  # The README on an empty machine. Until v0.2.23 none of the compose files loaded without a
+  # secret that only an old data migration needs, and nothing here ever started one.
+  first-start:
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      OLLAMA_MODEL: smollm2:135m   # the README's model has 4.4 GB; any model answers the question here
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - uses: actions/checkout@v7
+      - name: make up
+        run: make up
+      - name: The page, the API, Ferrum behind it and the language model answer
+        run: bash scripts/ci-first-start.sh first
+      - name: Stop, start again, the data is still there
+        run: |
+          make down
+          make up
+          bash scripts/ci-first-start.sh again
+      - name: Backup and reset
+        run: |
+          ./backup.sh
+          test -s backups/*/bioresearch.sql && test -s backups/*/ferrum.sql && test -d backups/*/objects
+          echo j | ./reset_db.sh --seed
+          make destroy
+      - name: Production, from these images, with settings as in the handbook
+        run: |
+          for p in "backend full" "frontend ui"; do
+            set -- $p
+            docker tag "$(basename "$PWD")-$1" "ghcr.io/synapticfour/bioresearch-assistant-$2:vci"
+          done
+          bash scripts/ci-first-start.sh production
+      - name: Logs
+        if: failure()
+        run: |
+          docker ps -a; df -h /
+          docker ps -aq | while read -r c; do docker logs --tail 60 "$c" 2>&1 | sed "s/^/$c /"; done
+
   lint:
     if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest

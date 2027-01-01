@@ -29,6 +29,13 @@ def test_build_defaults_match() -> None:
         assert re.search(pattern, text).group(1) == __version__, rel
 
 
+def test_the_full_stack_starts_without_settings() -> None:
+    """`make up` after a fresh clone: no .env yet, so the compose file names the version."""
+    text = (ROOT / "docker-compose.full.yml").read_text(encoding="utf-8")
+    assert f"${{BRA_VERSION:-v{__version__}}}" in text
+    assert "BRA_VERSION:?" not in text
+
+
 def test_settings_default_matches() -> None:
     from app.core.config import Settings
 

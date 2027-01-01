@@ -1,5 +1,5 @@
 @echo off
-echo BioResearch Assistant - Installer v1.3.0
+echo BioResearch Assistant - Installer
 echo Synaptic Four
 echo.
 
@@ -11,6 +11,5 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-python -m pip install psutil --quiet 2>nul
 python install.py %*
 pause

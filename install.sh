@@ -1,17 +1,40 @@
 #!/usr/bin/env bash
 # BioResearch Assistant — Install wrapper (Compose prod path + install.py).
 set -euo pipefail
+cd "$(dirname "$0")"
 
 COMPOSE_FILE="docker-compose.prod.yml"
 
 load_env() {
-  if [ -f .env ]; then set -a && . ./.env && set +a; fi
+  # Read, not executed: a value with a space is no command.
+  local line key value
+  [ -f .env ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || continue
+    key="${line%%=*}"
+    value="${line#*=}"
+    case "$value" in
+      \"*) value="${value#\"}"; value="${value%%\"*}" ;;
+      \'*) value="${value#\'}"; value="${value%%\'*}" ;;
+      *) value="$(printf '%s' "$value" | sed 's/[[:space:]]#.*$//; s/[[:space:]]*$//')" ;;
+    esac
+    export "$key=$value"
+  done < .env
 }
 
-require_bra_version() {
-  if [ -z "${BRA_VERSION:-}" ]; then
-    echo "ERROR: BRA_VERSION ist nicht gesetzt. Bitte .env konfigurieren."
-    echo "       Beispiel: cp .env.example .env  und  BRA_VERSION=v0.2.23 setzen"
+# Everything the production stack refuses to start without, in one message.
+require_prod_settings() {
+  local missing=()
+  [[ -n "${BRA_VERSION:-}" ]] || missing+=("BRA_VERSION                      z. B. v0.2.23")
+  [[ -n "${DB_PASSWORD:-}" ]] || missing+=("DB_PASSWORD                      openssl rand -hex 24")
+  [[ "${PSEUDONYMIZATION_ENCRYPTION_KEY:-}" =~ ^[0-9a-fA-F]{64}$ ]] ||
+    missing+=("PSEUDONYMIZATION_ENCRYPTION_KEY  openssl rand -hex 32")
+  [[ -n "${OIDC_ISSUER:-}" ]] || missing+=("OIDC_ISSUER                      Adresse des Identity Providers")
+  [[ -n "${OIDC_CLIENT_ID:-}" ]] || missing+=("OIDC_CLIENT_ID                   Client-ID beim Identity Provider")
+  if [[ ${#missing[@]} -gt 0 ]]; then
+    echo "ERROR: In .env fehlt (Vorlage: cp .env.example .env):" >&2
+    printf '  %s\n' "${missing[@]}" >&2
+    echo "Ohne Anmeldung, nur zum Ausprobieren auf diesem Rechner: ./install.sh" >&2
     exit 1
   fi
 }
@@ -31,7 +54,7 @@ compose_cmd() {
 prod_compose() {
   local offline="${1:-0}"
   load_env
-  require_bra_version
+  require_prod_settings
   command -v docker >/dev/null || { echo "ERROR: Docker nicht gefunden."; exit 1; }
   local provider
   provider="$(printf '%s' "${LLM_PROVIDER:-ollama}" | tr '[:upper:]' '[:lower:]')"
@@ -62,7 +85,7 @@ prod_compose() {
 
   for i in $(seq 1 24); do
     curl -sf "http://localhost:8000/api/v1/health" >/dev/null && break
-    [ "$i" -eq 24 ] && { echo "ERROR: Health-Check fehlgeschlagen."; exit 1; }
+    [ "$i" -eq 24 ] && { echo "ERROR: Die API antwortet nicht. Mehr dazu: docker compose -f $COMPOSE_FILE logs backend"; exit 1; }
     sleep 5
   done
   echo "[bra] Bereit: http://localhost:3000  (API: http://localhost:8000/api/v1/health)"
@@ -77,7 +100,6 @@ case "${1:-}" in
     ;;
   *)
     command -v python3 >/dev/null || { echo "ERROR: Python 3 fehlt."; exit 1; }
-    python3 -m pip install psutil --quiet 2>/dev/null || true
     exec python3 install.py "$@"
     ;;
 esac

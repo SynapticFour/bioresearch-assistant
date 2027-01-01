@@ -1,7 +1,8 @@
 # node:22-alpine hat offizielle ARM64 Unterstützung ✓
 FROM node:22-alpine AS builder
 WORKDIR /app
-ARG VITE_API_URL=http://localhost:8000
+# Empty: the page calls its own address, and nginx passes /api on to the backend.
+ARG VITE_API_URL=
 ARG VITE_BASE=/
 ARG VITE_APP_VERSION=0.2.23
 ARG VITE_DEPLOYMENT=local

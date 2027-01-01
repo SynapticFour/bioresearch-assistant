@@ -7,12 +7,12 @@
 #           migrations, optionally seeds demo data
 #
 # Usage:
-#   cd ~/bioresearch
-#   bash /path/to/reset_db.sh
-#   bash /path/to/reset_db.sh --seed
+#   bash scripts/reset_db.sh           (or ./reset_db.sh after an installation)
+#   bash scripts/reset_db.sh --seed
 # ─────────────────────────────────────────────────────
 
-set -e
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 SEED=false
 for arg in "$@"; do
   [[ "$arg" == "--seed" ]] && SEED=true
@@ -32,73 +32,29 @@ if [ ! -f "$ENV_FILE" ]; then
 fi
 
 # Lese Passwort aus .env
-DB_PASS=$(grep POSTGRES_PASSWORD "$ENV_FILE" \
-  | cut -d= -f2)
-if [ -z "$DB_PASS" ]; then
+if ! grep -q '^POSTGRES_PASSWORD=.' "$ENV_FILE"; then
   echo "❌ POSTGRES_PASSWORD nicht in .env gefunden!"
   exit 1
 fi
-echo "✓ Passwort aus .env gelesen"
-
 # Warnung
 echo ""
 echo "⚠️  WARNUNG: Alle Datenbankdaten gehen verloren!"
-echo "   Passwort: ${DB_PASS:0:8}..."
+echo "   Auch die von Ferrum: Dateien bleiben im Volume, sind aber nicht mehr verzeichnet."
 echo ""
 read -p "Fortfahren? [j/N]: " confirm
 [[ "$confirm" != "j" ]] && echo "Abgebrochen." && exit 0
 
-# DB Container stoppen
+# The volume carries the name of the project, so ask the container for it.
 echo ""
-echo "⏹  Stoppe DB Container..."
-$COMPOSE stop db 2>/dev/null || true
-$COMPOSE rm -f db 2>/dev/null || true
+echo "⏹  Stoppe..."
+$COMPOSE create db >/dev/null 2>&1 || true
+VOLUME=$(docker inspect "$($COMPOSE ps -aq db)" --format \
+  '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}')
+$COMPOSE down
+docker volume rm "$VOLUME" >/dev/null
+echo "✓ Volume $VOLUME gelöscht"
 
-# DB Volume löschen
-echo "🗑  Lösche DB Volume..."
-docker volume rm bioresearch_postgres_data \
-  2>/dev/null || true
-echo "✓ Volume gelöscht"
-
-# DB neu starten
-echo "▶  Starte DB neu..."
-$COMPOSE up -d db
-echo -n "   Warte auf DB"
-for i in $(seq 1 30); do
-  if $COMPOSE exec -T db pg_isready \
-    -U bioresearch > /dev/null 2>&1; then
-    echo " ✓"
-    break
-  fi
-  echo -n "."
-  sleep 2
-done
-
-# pgvector aktivieren
-echo "🔧 Aktiviere pgvector..."
-$COMPOSE exec -T db psql -U bioresearch \
-  -c "CREATE EXTENSION IF NOT EXISTS vector;" \
-  > /dev/null 2>&1
-echo "✓ pgvector aktiviert"
-
-# Backend neu starten
-echo "▶  Starte Backend..."
-$COMPOSE up -d backend
-echo -n "   Warte auf Backend"
-for i in $(seq 1 30); do
-  if curl -s http://localhost:8000/api/v1/health \
-    > /dev/null 2>&1; then
-    echo " ✓"
-    break
-  fi
-  echo -n "."
-  sleep 3
-done
-
-# Migrationen ausführen
-echo "🔧 Führe Migrationen aus..."
-$COMPOSE exec -T backend alembic upgrade head
-echo "✓ Migrationen abgeschlossen"
+python3 install.py start
 
 # Demo Daten
 if [ "$SEED" = true ]; then
@@ -111,8 +67,5 @@ fi
 echo ""
 echo "✅ DB Reset abgeschlossen!"
 echo ""
-echo "   Frontend:  http://localhost:3000"
-echo "   Backend:   http://localhost:8000"
-echo ""
 echo "Tipp: Embeddings neu generieren:"
-echo "  curl -X POST http://localhost:8000/api/v1/library/reembed-all"
+echo "  curl -X POST http://localhost:$(sed -n 's/^BACKEND_PORT=//p' .env)/api/v1/library/reembed-all"

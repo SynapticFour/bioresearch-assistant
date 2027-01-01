@@ -66,3 +66,17 @@ build/
 target/
 .pytest_cache/
 .ruff_cache/
+
+# Written by install.py
+/start.sh
+/stop.sh
+/destroy.sh
+/restart.sh
+/update.sh
+/logs.sh
+/status.sh
+/backup.sh
+/reset_db.sh
+/start.bat
+/stop.bat
+backups/

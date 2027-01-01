@@ -31,66 +31,68 @@ cd bioresearch-assistant
 install.bat
 ```
 
-### Unattended (für IT-Abteilungen / automatisiert)
+### Ohne Fragen (für IT-Abteilungen)
 
 ```bash
-./install.sh --unattended --install-dir /opt/bioresearch
+./install.sh --unattended
 ```
 
-Standardports im Installer:
-- Frontend: `3000`
-- Backend/API: `8000`
+Mit `--install-dir /opt/bioresearch` wird in einen anderen Ordner installiert, mit `--minimal` ohne lokales Sprachmodell.
 
-Hinweis fuer lokale Frontend-Entwicklung mit Vite: meist `5173`.
+Alle Ports sind nur auf diesem Rechner erreichbar, und niemand muss sich anmelden. Für mehrere Nutzer mit Anmeldung: `./install.sh --prod` ([Handbuch](customer-runbook.md)).
+
+- Oberfläche: `http://localhost:3000`
+- API: `http://localhost:8000`
+
+Für die Entwicklung der Oberfläche mit Vite meist `5173`.
 
 ## Was wird installiert?
 
-| Komponente        | Docker Image           | Beschreibung                |
-|-------------------|------------------------|-----------------------------|
-| PostgreSQL + pgvector | pgvector/pgvector:pg16 | Datenbank mit Vektor-Support |
-| Backend           | lokal gebaut           | FastAPI + Python 3.11       |
-| Frontend          | lokal gebaut           | React + nginx                |
-| Ollama            | ollama/ollama          | Lokales LLM (DSGVO-orientierter Betrieb möglich) |
-| BLAST             | ncbi/blast             | Sequenzsuche                 |
-| Nextflow          | nextflow/nextflow       | Pipeline Engine              |
+`install.py` startet `docker-compose.full.yml` aus diesem Repository und schreibt dazu die `.env`.
 
-## Management nach Installation
+| Komponente | Docker Image | Beschreibung |
+|---|---|---|
+| PostgreSQL + pgvector | pgvector/pgvector:pg16 | Datenbank mit Vektorsuche |
+| Ferrum | bioresearch-assistant-compute | DRS und WES; BLAST und Nextflow laufen darin |
+| Backend | lokal gebaut | FastAPI, Python 3.12 |
+| Oberfläche | lokal gebaut | React + nginx |
+| Ollama | ollama/ollama | Lokales Sprachmodell, abwählbar |
+
+BLAST-Datenbanken lädt `./setup-blast-db.sh`.
+
+## Danach
 
 ```bash
-./start.sh        # System starten
-./stop.sh         # System stoppen
-./restart.sh      # System neustarten
-./update.sh       # Update auf neue Version
-./logs.sh         # Alle Logs anzeigen
-./logs.sh backend # Nur Backend Logs
-./backup.sh       # Datenbank-Backup
-./status.sh       # System-Status
+./start.sh        # starten
+./stop.sh         # stoppen, Daten bleiben
+./restart.sh      # neu starten
+./update.sh       # neue Version holen, bauen, starten
+./logs.sh         # Logs, auch ./logs.sh backend
+./status.sh       # Zustand der Dienste
+./backup.sh       # beide Datenbanken, Ferrums Dateien und .env nach backups/
+./reset_db.sh     # Datenbank leeren, mit --seed samt Beispieldaten
+./destroy.sh      # Container und alle Daten löschen
 ```
+
+Die Sicherung enthält den Schlüssel der Pseudonymisierung. Ohne ihn lassen sich Pseudonyme nicht mehr auflösen, mit ihm kann es jeder: Sicherungen gehören an einen geschützten Ort.
 
 ## Konfiguration
 
-Alle Einstellungen werden in `.env` gespeichert (automatisch generiert, niemals committen!).
-
-Wichtige Variablen:
+Alle Einstellungen stehen in `.env`. Ein zweiter Lauf des Installers ergänzt, was fehlt, und ändert nichts Vorhandenes.
 
 ```bash
-# Datenisolation
-ISOLATION_MODE=user    # user / team; open nur Demo — Produktion lehnt open ab
-
-# Produktion: ENVIRONMENT=production + OIDC (siehe docs/deployment/UNIKLINIK.md)
-# DEPLOYMENT=local nur für lokale Entwicklung (unauthentifizierter Dev-User)
-
-# De-Pseudonymisierung Zugriff
-DEPSEUDO_ACCESS=owner  # owner / team / admin
-
-# LLM Provider
-LLM_PROVIDER=ollama    # ollama / anthropic / auto / openai_compatible
-OLLAMA_MODEL=mistral   # z.B. mistral, llama3.2:3b, gemma3:4b, qwen2.5:7b, deepseek-r1:8b, gpt-oss:20b
-# GPU-Server mit OpenAI-kompatiblem Endpoint (SGLang): siehe docs/TOOLS-SETUP.md — Abschnitt „Lokales Inference“
-
-# Version
-APP_VERSION=0.2.0
+ISOLATION_MODE=user        # user, team; open nur zum Ausprobieren
+DEPSEUDO_ACCESS=owner      # owner, team, admin
+LLM_PROVIDER=ollama        # ollama, anthropic, auto, openai_compatible
+OLLAMA_MODEL=mistral       # z. B. llama3.2:3b, gemma3:4b, qwen2.5:7b, gpt-oss:20b
+COMPOSE_PROFILES=ollama    # leer = Ollama nicht starten
+OLLAMA_URL=                # ein Ollama an anderer Stelle
+FRONTEND_PORT=3000
+BACKEND_PORT=8000
+BIND_ADDRESS=127.0.0.1     # andere Adresse erst mit Anmeldung (OIDC)
 ```
+
+GPU-Server mit OpenAI-kompatibler Adresse (SGLang): [TOOLS-SETUP.md](TOOLS-SETUP.md), Abschnitt „Lokales Inference“.
 
 ## DSGVO Hinweis
 
@@ -137,16 +139,22 @@ für dedizierte GPU-Server gedacht.
 
 ## Ollama GPU Support
 
-Für schnellere Inferenz mit NVIDIA GPU: In `docker-compose.full.yml` unter `ollama:` die auskommentierten GPU-Zeilen einkommentieren:
+Für NVIDIA-GPUs eine Datei `docker-compose.gpu.yml` anlegen:
 
 ```yaml
-deploy:
-  resources:
-    reservations:
-      devices:
-        - driver: nvidia
-          count: 1
-          capabilities: [gpu]
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+```
+
+```bash
+docker compose -f docker-compose.full.yml -f docker-compose.gpu.yml up -d ollama
 ```
 
 ## Große Dateien (DRS)
@@ -166,7 +174,7 @@ Docker Desktop öffnen und warten, bis es vollständig läuft.
 
 ### Port bereits belegt
 
-Installer erneut starten und anderen Port wählen, oder bestehenden Prozess beenden:
+In `.env` einen anderen Port eintragen (`FRONTEND_PORT`, `BACKEND_PORT`, `DB_PORT`) und neu starten, oder nachsehen, wer ihn benutzt:
 
 ```bash
 sudo lsof -i :3000  # Wer nutzt Port 3000?
@@ -191,7 +199,7 @@ docker compose -f docker-compose.full.yml exec ollama ollama pull mistral
 ### Komplette Neuinstallation
 
 ```bash
-./stop.sh
-docker compose -f docker-compose.full.yml down -v
-python install.py
+./destroy.sh
+rm .env            # auch neue Schlüssel; alte Sicherungen brauchen die alten
+python3 install.py
 ```

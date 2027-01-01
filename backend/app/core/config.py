@@ -4,8 +4,9 @@ import json
 import warnings
 from functools import lru_cache
 from typing import Annotated
+from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app import __version__
@@ -175,7 +176,7 @@ class Settings(BaseSettings):
     )
 
     # CORS (in .env: comma-separated string, e.g. "http://localhost:5173,http://127.0.0.1:5173")
-    cors_origins: list[str] = Field(
+    cors_origins: Annotated[list[str], NoDecode] = Field(
         default=[
             "http://localhost:3000",
             "http://127.0.0.1:3000",
@@ -203,14 +204,14 @@ class Settings(BaseSettings):
     ollama_base_url: str = Field(
         default="http://localhost:11434",
         description="Ollama base URL when ANTHROPIC_API_KEY is not set",
-        validation_alias="OLLAMA_URL",
+        validation_alias=AliasChoices("OLLAMA_URL", "OLLAMA_BASE_URL"),
     )
     llm_claude_model: str = Field(
         default="claude-haiku-4-5",
         description="Claude model ID (default Haiku for pay-per-use cost)",
     )
     ollama_model: str = Field(
-        default="mistral:7b",
+        default="mistral",
         description="Ollama model name for fallback",
     )
     haiku_rpd: int = Field(
@@ -491,8 +492,8 @@ class Settings(BaseSettings):
             raise RuntimeError("CORS_ORIGINS=* is forbidden in production")
         if not self.auth_enabled:
             raise RuntimeError("OIDC_ISSUER and OIDC_CLIENT_ID are required in production")
-        url = (self.database_url or "").lower()
-        if ":bioresearch@" in url or url.endswith(":bioresearch/") or "/bioresearch:" in url:
+        # The user may be called bioresearch (the compose files call it that), the password not.
+        if urlsplit(self.database_url or "").password == "bioresearch":
             raise RuntimeError(
                 "Default database password 'bioresearch' is forbidden in production. "
                 "Set DB_PASSWORD to a unique secret."

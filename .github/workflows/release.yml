@@ -154,7 +154,7 @@ jobs:
 
       - name: Generate SHA256SUMS for all release artifacts
         run: |
-          shasum -a 256 install.sh import.sh > SHA256SUMS.txt
+          shasum -a 256 install.sh import.sh docker-compose.prod.yml .env.example > SHA256SUMS.txt
           shopt -s nullglob
           bundles=(bra-offline-*.tar.gz models-bundle-*.tar.gz)
           if [ "${#bundles[@]}" -gt 0 ]; then
@@ -190,5 +190,7 @@ jobs:
             SHA256SUMS.txt
             install.sh
             import.sh
+            docker-compose.prod.yml
+            .env.example
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

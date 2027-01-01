@@ -17,8 +17,14 @@ Kurzanleitung für IT-Betrieb und Forschungs-IT. Technische Details: [GitHub Rel
 ## 1. Standard-Installation (Online)
 
 1. Release von GitHub laden oder Repository klonen.
-2. `cp .env.example .env` — Passwörter setzen und **`BRA_VERSION=vX.Y.Z`** eintragen.
-3. `./install.sh --prod` ausführen.
+2. `cp .env.example .env` und dort eintragen:
+   - `BRA_VERSION=vX.Y.Z`
+   - `DB_PASSWORD` (`openssl rand -hex 24`)
+   - `PSEUDONYMIZATION_ENCRYPTION_KEY` (`openssl rand -hex 32`); diesen Schlüssel getrennt sichern, ohne ihn lassen sich Pseudonyme nicht mehr auflösen
+   - `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`: die Anmeldung Ihres Hauses; ohne sie startet die Produktion nicht
+   - `FRONTEND_BASE_URL` und `CORS_ORIGINS`: die Adresse, die Ihre Nutzer öffnen
+3. `./install.sh --prod` ausführen. Fehlt ein Wert, nennt das Skript ihn und startet nichts.
+4. Davor gehört ein Reverse-Proxy mit TLS auf Port 3000; die Oberfläche gibt `/api` und `/ga4gh` selbst an das Backend weiter.
 
 Der Installer:
 
@@ -29,7 +35,7 @@ Der Installer:
 
 **Prüfen:** `curl http://localhost:8000/api/v1/health` → OK. Weboberfläche: `http://localhost:3000`.
 
-**Entwickler-/Lab-Setup (interaktiv):** `./install.sh` ohne `--prod` startet weiterhin `install.py` (voller Stack-Generator).
+**Entwickler-/Lab-Setup (interaktiv):** `./install.sh` ohne `--prod` startet das ganze System auf einem Rechner, ohne Anmeldung ([INSTALL.md](INSTALL.md)).
 
 ---
 

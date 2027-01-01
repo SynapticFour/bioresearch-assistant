@@ -39,7 +39,7 @@ What is stored sits where the operator points it, and the language model runs on
 
 - Saved texts sit in the database whose address the operator sets (`DATABASE_URL`). The table is `papers`, and the search vectors sit there with pgvector.
 - Stored files sit in a directory whose path the operator sets. The setting the program reads is `DRS_STORAGE_PATH`. The code default is `/tmp/drs`. The name `DRS_DATA_DIR` in the example file is not that setting.
-- With no usable cloud key, a summary calls a model through Ollama. The code default model is `mistral:7b`. The code default address is `http://localhost:11434`, read from `OLLAMA_URL`. The example file sets `LLM_PROVIDER=ollama` and `OLLAMA_MODEL=mistral`.
+- With no usable cloud key, a summary calls a model through Ollama. The code default model is `mistral`. The code default address is `http://localhost:11434`, read from `OLLAMA_URL`. The example file sets `LLM_PROVIDER=ollama` and `OLLAMA_MODEL=mistral`.
 
 **Goes outside**
 
@@ -69,9 +69,10 @@ Text search loads `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` 
 
 ## Quick start
 
-Prerequisites: Docker, and Python 3.11 or newer (3.12 recommended). The lock-file install runs in this repository alone.
+Prerequisites: Docker, and Python 3.11 or 3.12 (the locked packages have no builds for 3.13). The lock-file install runs in this repository alone.
 
 ```bash
+python3 -m venv .venv && . .venv/bin/activate      # Python 3.11 or 3.12
 pip install --require-hashes --no-deps --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements.lock
 make prove
 ```
@@ -82,7 +83,7 @@ make prove
 make up
 ```
 
-This repository contains `docker-compose.full.yml`, so `make up` runs `python3 install.py start`. [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) names the frontend at `http://localhost:3000` and the API at `http://localhost:8000` after a start. Stop: `make down`. Remove volumes: `make destroy`.
+The first `make up` writes a `.env` with new passwords and keys, builds the backend and the page (10 to 20 minutes), and starts PostgreSQL, Ferrum, the backend, the page and Ollama. The page is then at `http://localhost:3000` and the API at `http://localhost:8000`, on this computer only and without a sign-in. The language model `mistral` (about 4.4 GB) is loaded last, while everything else can already be used; `OLLAMA_MODEL=llama3.2:3b make up` takes a smaller one. For several users with a sign-in: `./install.sh --prod` ([handbook](docs/customer-runbook.md)). Stop: `make down`. Remove volumes: `make destroy`.
 
 Workflows (BLAST, PhenoFlow) run on [Ferrum](https://github.com/SynapticFour/Ferrum)'s `compute` image, which the compose files start as the service `ferrum`. BRA submits each run with the user's token to `FERRUM_WES_URL` (including `/ga4gh/wes/v1`) and proxies `/ga4gh/wes/v1`. BRA has no WES of its own; without `FERRUM_WES_URL` (or a service registry) BLAST and PhenoFlow answer 503. DRS works the same way through `FERRUM_DRS_URL`: BRA has no DRS of its own either, and without it DRS requests answer 503.
 
