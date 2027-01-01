@@ -16,6 +16,7 @@ Found on 2027-01-01 by following the guides on an empty computer. CI now does th
 - **The installer never deletes a database on its own.** With another password in `.env` it removed all volumes and began anew. It now stops and says what to do.
 - **The local stack listens on this computer only** (`BIND_ADDRESS`), because nobody signs in there. In production Ollama is no longer reachable from outside.
 - **The page calls its own address** and nginx passes the calls on, so other ports and other computers work. Uploads above 1 MB and answers slower than a minute no longer fail at nginx.
+- **Production starts.** The check against the default database password looked at the user name too, and that is `bioresearch` in `docker-compose.prod.yml`: it refused every password.
 - **Production finds the language model**: the compose file set `OLLAMA_BASE_URL`, the backend read `OLLAMA_URL`; and the default model is now the one that the installer loads (`mistral`).
 - `CORS_ORIGINS` with commas, as documented, stopped the backend at the start.
 - `./install.sh --prod` stopped at `INSTITUTION=Meine Institution` from the example file. It now reads `.env` without running it and names everything that is missing at once. A release carries `docker-compose.prod.yml` and `.env.example`.

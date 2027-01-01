@@ -57,6 +57,28 @@ def test_the_backend_starts_with_these_settings(
     assert settings.cors_origins == ["http://localhost:3000", "http://127.0.0.1:3000"]
 
 
+def test_production_starts_with_the_settings_of_the_handbook(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Until v0.2.23 it refused every password, because the database user is called bioresearch."""
+    from app.core.config import Settings
+
+    for key, value in {
+        "ENVIRONMENT": "production",
+        "DEPLOYMENT": "",
+        "ISOLATION_MODE": "user",
+        "PSEUDONYMIZATION_ENCRYPTION_KEY": "a" * 64,
+        "OIDC_ISSUER": "https://idp.example.org",
+        "OIDC_CLIENT_ID": "bra",
+        "DATABASE_URL": "postgresql+asyncpg://bioresearch:f00d@postgres:5432/bioresearch",
+    }.items():
+        monkeypatch.setenv(key, value)
+    Settings().assert_runtime_hardened()
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://x:bioresearch@postgres:5432/x")
+    with pytest.raises(RuntimeError, match="DB_PASSWORD"):
+        Settings().assert_runtime_hardened()
+
+
 def test_a_second_run_changes_nothing(installer, tmp_path: Path) -> None:
     installer.write_env(tmp_path, installer.settings(True, False, {}))
     first = (tmp_path / ".env").read_text()

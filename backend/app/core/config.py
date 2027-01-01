@@ -4,6 +4,7 @@ import json
 import warnings
 from functools import lru_cache
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -491,8 +492,8 @@ class Settings(BaseSettings):
             raise RuntimeError("CORS_ORIGINS=* is forbidden in production")
         if not self.auth_enabled:
             raise RuntimeError("OIDC_ISSUER and OIDC_CLIENT_ID are required in production")
-        url = (self.database_url or "").lower()
-        if ":bioresearch@" in url or url.endswith(":bioresearch/") or "/bioresearch:" in url:
+        # The user may be called bioresearch (the compose files call it that), the password not.
+        if urlsplit(self.database_url or "").password == "bioresearch":
             raise RuntimeError(
                 "Default database password 'bioresearch' is forbidden in production. "
                 "Set DB_PASSWORD to a unique secret."
