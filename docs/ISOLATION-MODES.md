@@ -120,13 +120,13 @@ python backend/scripts/migrate_isolation.py \
 
 ## DRS-Dateien in Ferrum
 
-Seit diesem Release ist Ferrums `drs`-Image BRAs DRS (Dienst `ferrum-drs` in den Compose-Dateien). BRA leitet DRS-Anfragen mit dem Token des Aufrufers an Ferrum weiter. Ferrum speichert bei jedem Upload den Besitzer (`sub`) und das Team und setzt `ISOLATION_MODE` pro Objekt selbst durch, auch bei direktem Zugriff auf Ferrum.
+BRAs DRS ist Ferrum (Dienst `ferrum` in den Compose-Dateien). BRA leitet DRS-Anfragen mit dem Token des Aufrufers an Ferrum weiter. Ferrum speichert bei jedem Upload den Besitzer (`sub`) und das Team und setzt `ISOLATION_MODE` pro Objekt selbst durch, auch bei direktem Zugriff auf Ferrum.
 
 - Ferrum berechnet das Team in derselben Reihenfolge wie BRA: Visa `AffiliationAndRole`, dann die erste Gruppe, dann der Organisations-Claim, sonst `user:<sub>`. Weicht euer IdP-Profil von Keycloak ab, setzt die Claim-Namen in `.env`:
   - Entra: `DRS_ISOLATION_ORGANIZATION_CLAIM=tid`
   - LS Login: `DRS_ISOLATION_GROUPS_CLAIM=eduperson_entitlement`
 - Objekte ohne Besitzer sind in `user` und `team` unsichtbar. Admins (`ferrum:admin`) sehen alles.
-- Ohne OIDC (lokale Entwicklung) braucht `ferrum-drs` `FERRUM_DRS_REQUIRE_AUTH=false`. `docker-compose.yml` setzt das als Vorgabe.
+- Ohne OIDC (lokale Entwicklung) braucht `ferrum` `FERRUM_DRS_REQUIRE_AUTH=false`. `docker-compose.yml` und `install.py` setzen das.
 
 ### Alte lokale DRS-Daten übernehmen
 

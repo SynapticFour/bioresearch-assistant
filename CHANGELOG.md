@@ -7,6 +7,21 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+### Fixed
+
+Found on 2027-01-01 by following the guides on an empty computer. CI now does the same on every pull request (`first-start`).
+
+- **BRA starts on a computer that never ran it.** None of the compose files loaded without `FERRUM_DRS_ADMIN_SECRET`, which only the migration of old DRS data needs: Compose checks required variables in every service, also in profiles nobody asked for. The full stack also required `BRA_VERSION` without saying so.
+- **The installer writes settings that the backend accepts.** It wrote `ENVIRONMENT=production` with `DEPLOYMENT=local`, which the backend refuses, and replaced `docker-compose.full.yml` by a file of its own without Ferrum, so files and workflows answered 503. It now starts the file from the repository. An existing `.env` is completed and never overwritten; the settings of an old installer are repaired.
+- **The installer never deletes a database on its own.** With another password in `.env` it removed all volumes and began anew. It now stops and says what to do.
+- **The local stack listens on this computer only** (`BIND_ADDRESS`), because nobody signs in there. In production Ollama is no longer reachable from outside.
+- **The page calls its own address** and nginx passes the calls on, so other ports and other computers work. Uploads above 1 MB and answers slower than a minute no longer fail at nginx.
+- **Production finds the language model**: the compose file set `OLLAMA_BASE_URL`, the backend read `OLLAMA_URL`; and the default model is now the one that the installer loads (`mistral`).
+- `CORS_ORIGINS` with commas, as documented, stopped the backend at the start.
+- `./install.sh --prod` stopped at `INSTITUTION=Meine Institution` from the example file. It now reads `.env` without running it and names everything that is missing at once. A release carries `docker-compose.prod.yml` and `.env.example`.
+- `reset_db.sh` removes the right volume whatever the folder is called, and no longer prints part of the password. `backup.sh` also saves Ferrum's database and files and the settings with the pseudonymisation key.
+- The guides install into a Python environment of its own (Ubuntu and Debian refuse anything else) and name the Python versions that the locked packages support.
+
 ### Security
 
 Found on 2027-01-01 by asking every route as a stranger and as an ordinary signed-in person. All of it was in v0.2.23 and earlier. From now on `backend/tests/test_who_may_do_what.py` asks the same questions, and a new route without a sign-in fails there.

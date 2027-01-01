@@ -90,7 +90,7 @@ services:
       FERRUM_AUTH__REQUIRE_AUTH: "true"
       FERRUM_AUTH__ISSUER: ${OIDC_ISSUER:-}
       FERRUM_AUTH__AUDIENCE: ${PASSPORT_AUDIENCE:-${OIDC_CLIENT_ID:-}}
-      FERRUM_AUTH__JWT_SECRET: ${FERRUM_DRS_ADMIN_SECRET:?set FERRUM_DRS_ADMIN_SECRET for the migration}
+      FERRUM_AUTH__JWT_SECRET: ${FERRUM_DRS_ADMIN_SECRET:-}
     volumes:
       - ferrum_drs_data:/data
 

@@ -1,4 +1,3 @@
-version: "3.9"
 
 services:
   postgres:
@@ -88,7 +87,7 @@ services:
       FERRUM_AUTH__REQUIRE_AUTH: "true"
       FERRUM_AUTH__ISSUER: ${OIDC_ISSUER:-}
       FERRUM_AUTH__AUDIENCE: ${PASSPORT_AUDIENCE:-${OIDC_CLIENT_ID:-}}
-      FERRUM_AUTH__JWT_SECRET: ${FERRUM_DRS_ADMIN_SECRET:?set FERRUM_DRS_ADMIN_SECRET for the migration}
+      FERRUM_AUTH__JWT_SECRET: ${FERRUM_DRS_ADMIN_SECRET:-}
     volumes:
       - ferrum_drs_data:/data
 
@@ -99,13 +98,13 @@ services:
     environment:
       FERRUM_DRS_URL: http://ferrum:8080/ga4gh/drs/v1
       DATABASE_URL: postgresql+asyncpg://${DB_USER:-bioresearch}:${DB_PASSWORD:?Set DB_PASSWORD}@postgres:5432/${DB_NAME:-bioresearch}
-      PSEUDONYMIZATION_ENCRYPTION_KEY: ${PSEUDONYMIZATION_ENCRYPTION_KEY}
-      SECRET_KEY: ${SECRET_KEY}
+      PSEUDONYMIZATION_ENCRYPTION_KEY: ${PSEUDONYMIZATION_ENCRYPTION_KEY:?Set PSEUDONYMIZATION_ENCRYPTION_KEY}
+      SECRET_KEY: ${SECRET_KEY:-}
       ENVIRONMENT: production
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       PASSPORT_AUDIENCE: ${PASSPORT_AUDIENCE:-}
-      FERRUM_DRS_ADMIN_SECRET: ${FERRUM_DRS_ADMIN_SECRET:?set FERRUM_DRS_ADMIN_SECRET for the migration}
+      FERRUM_DRS_ADMIN_SECRET: ${FERRUM_DRS_ADMIN_SECRET:-}
     entrypoint: ["python", "scripts/migrate_ferrum_drs.py", "--map", "/data/drs-migrate-map.jsonl"]
     volumes:
       - ferrum_drs_data:/legacy:ro
@@ -121,15 +120,19 @@ services:
       FERRUM_DRS_URL: ${FERRUM_DRS_URL:-http://ferrum:8080/ga4gh/drs/v1}
       FERRUM_WES_URL: ${FERRUM_WES_URL:-http://ferrum:8080/ga4gh/wes/v1}
       DATABASE_URL: postgresql+asyncpg://${DB_USER:-bioresearch}:${DB_PASSWORD:?Set DB_PASSWORD}@postgres:5432/${DB_NAME:-bioresearch}
-      PSEUDONYMIZATION_ENCRYPTION_KEY: ${PSEUDONYMIZATION_ENCRYPTION_KEY}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
-      SECRET_KEY: ${SECRET_KEY}
+      PSEUDONYMIZATION_ENCRYPTION_KEY: ${PSEUDONYMIZATION_ENCRYPTION_KEY:?Set PSEUDONYMIZATION_ENCRYPTION_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SECRET_KEY: ${SECRET_KEY:-}
       ENVIRONMENT: production
       LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      OLLAMA_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-mistral}
+      # Not set: the addresses of a local start. Set it to the address your users open.
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:3000}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      PUBMED_EMAIL: ${PUBMED_EMAIL}
+      PUBMED_EMAIL: ${PUBMED_EMAIL:-}
       # Identity and isolation: the backend and ferrum must agree on both.
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
@@ -178,7 +181,8 @@ services:
       - ollama_data:/root/.ollama
     restart: unless-stopped
     ports:
-      - "11434:11434"
+      # This machine only: Ollama knows no sign-in.
+      - "127.0.0.1:11434:11434"
     deploy:
       resources:
         limits:
