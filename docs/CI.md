@@ -1,6 +1,6 @@
 # CI triggers
 
-Push to `main` and pull requests run only the secret scan and dependency review. Product CI is manual. A `v*.*.*` tag runs the Release workflow, which publishes the GHCR images and the small Release files. The offline bundle and the models bundle are built only on `workflow_dispatch`. `build-images.yml` and the deploy workflows stay on `workflow_dispatch`.
+Pull requests run the main checks (`ci.yml`), the secret scan and the dependency review. A push to `main` runs the secret scan and the dependency review. The other product workflows are manual. A `v*.*.*` tag runs the Release workflow, which publishes the GHCR images and the small Release files. The offline bundle and the models bundle are built only on `workflow_dispatch`. `build-images.yml` and the deploy workflows stay on `workflow_dispatch`.
 
 Run `make verify-release` before tagging. That command is the pre-commit mirror (ruff, pytest with the coverage floor, frontend typecheck and build), frontend unit tests, `pip-audit` when it is installed, and `npm audit` at high severity for production dependencies.
 
@@ -8,7 +8,7 @@ Minutes below are rough runner time, not a measured bill.
 
 | Workflow | Trigger | Rough minutes | When to run manually |
 |---|---|---|---|
-| `ci.yml` | `workflow_dispatch` | 10–20 | Before a tag, after `make verify-release`, when you want the same jobs on a GitHub runner. |
+| `ci.yml` | pull request; `workflow_dispatch` | 10–20 | Every pull request. By hand before a tag, after `make verify-release`. |
 | `conformance.yml` | `workflow_dispatch` | 15–40 | FHIR bundle validation and the GA4GH conformance job. Not on the tag. |
 | `codeql.yml` | `workflow_dispatch` | 10–20 | Before a release when you want a CodeQL pass. |
 | `build-images.yml` | `workflow_dispatch` | 15–30 | Publish GHCR images. The form asks you to type DEPLOY. |
