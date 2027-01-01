@@ -7,4 +7,4 @@
 # released deployment reports the tag even when this line lags. It lagged at 0.2.20 when
 # v0.2.22 was cut, which only showed outside a release: a deployment without APP_VERSION,
 # or a Gaia-X document generated from a checkout. Nothing ties either number to the tag.
-__version__ = "0.2.23"
+__version__ = "0.2.24"

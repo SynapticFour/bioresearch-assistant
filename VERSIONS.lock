@@ -3,8 +3,8 @@
 # WHO UPDATES: when Ferrum / Solum / ga4gh-infra tags move.
 # WHO READS: operators; subject-bridge pin is also config/ci/solum-revision.txt.
 
-FERRUM_REF=v0.5.25
-FERRUM_SHA=c1043515d8b1b6b476af33e4c3c6e4c2663f479d
+FERRUM_REF=v0.5.26
+FERRUM_SHA=650f00b153a47791b15f3303026777660e8e50dd
 SOLUM_REF=v0.1.8
 SOLUM_SHA=ddac00f85f495b62bd876c332ffb87b88b651797
 GA4GH_INFRA_REF=ga4gh-infra-v0.2.19

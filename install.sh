@@ -25,7 +25,7 @@ load_env() {
 # Everything the production stack refuses to start without, in one message.
 require_prod_settings() {
   local missing=()
-  [[ -n "${BRA_VERSION:-}" ]] || missing+=("BRA_VERSION                      z. B. v0.2.23")
+  [[ -n "${BRA_VERSION:-}" ]] || missing+=("BRA_VERSION                      z. B. v0.2.24")
   [[ -n "${DB_PASSWORD:-}" ]] || missing+=("DB_PASSWORD                      openssl rand -hex 24")
   [[ "${PSEUDONYMIZATION_ENCRYPTION_KEY:-}" =~ ^[0-9a-fA-F]{64}$ ]] ||
     missing+=("PSEUDONYMIZATION_ENCRYPTION_KEY  openssl rand -hex 32")

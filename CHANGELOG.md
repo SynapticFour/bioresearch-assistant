@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+## [0.2.24] - 2027-01-01
+
 ### Fixed
 
 Found on 2027-01-01 by following the guides on an empty computer. CI now does the same on every pull request (`first-start`).

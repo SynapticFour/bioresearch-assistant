@@ -44,7 +44,7 @@ services:
   # reaches it; BRA forwards the caller's token, Ferrum enforces ISOLATION_MODE per owner.
   # From v0.2.18 (DRS in SQLite): backend/scripts/migrate_ferrum_drs.py, profile `migrate`.
   ferrum:
-    image: ${BRA_COMPUTE_IMAGE:-ghcr.io/synapticfour/bioresearch-assistant-compute:${BRA_VERSION:-v0.2.23}}
+    image: ${BRA_COMPUTE_IMAGE:-ghcr.io/synapticfour/bioresearch-assistant-compute:${BRA_VERSION:-v0.2.24}}
     environment:
       FERRUM_BIND: 0.0.0.0:8080
       FERRUM_DATABASE__URL: postgres://bioresearch:${POSTGRES_PASSWORD}@db:5432/ferrum
@@ -144,7 +144,7 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_URL: ${VITE_API_URL:-}
-        VITE_APP_VERSION: ${APP_VERSION:-0.2.23}
+        VITE_APP_VERSION: ${APP_VERSION:-0.2.24}
         VITE_DEPLOYMENT: local
         VITE_INSTITUTION: ${INSTITUTION:-Meine Institution}
     ports:
