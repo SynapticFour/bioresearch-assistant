@@ -1,4 +1,4 @@
-"""The first start of a customer: compose files that load, and an installer that keeps what it finds."""
+"""A customer's first start: compose files that load, an installer that keeps what it finds."""
 
 import importlib.util
 import re
