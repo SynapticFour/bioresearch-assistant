@@ -2,6 +2,8 @@ name: CI
 
 on:
   workflow_dispatch:
+  # By hand only, four tests were red on main and nobody saw it (1 January 2027).
+  pull_request:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
