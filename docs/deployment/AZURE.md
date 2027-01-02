@@ -44,8 +44,8 @@ Images werden automatisch bei Push auf `main` nach GHCR gebaut. Für ACR manuell
 
 ```bash
 az acr login --name bioresearchregistry
-docker tag ghcr.io/synapticfour/bioresearch-assistant-backend:v0.2.24 bioresearchregistry.azurecr.io/backend:v0.2.24
-docker push bioresearchregistry.azurecr.io/backend:v0.2.24
+docker tag ghcr.io/synapticfour/bioresearch-assistant-backend:v0.2.25 bioresearchregistry.azurecr.io/backend:v0.2.25
+docker push bioresearchregistry.azurecr.io/backend:v0.2.25
 ```
 
 ### 4. PostgreSQL mit pgvector

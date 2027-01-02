@@ -4,7 +4,7 @@ WORKDIR /app
 # Empty: the page calls its own address, and nginx passes /api on to the backend.
 ARG VITE_API_URL=
 ARG VITE_BASE=/
-ARG VITE_APP_VERSION=0.2.24
+ARG VITE_APP_VERSION=0.2.25
 ARG VITE_DEPLOYMENT=local
 ARG VITE_INSTITUTION=Meine Institution
 ENV VITE_API_URL=$VITE_API_URL \
