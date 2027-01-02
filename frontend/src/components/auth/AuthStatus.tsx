@@ -3,8 +3,11 @@ import { LogIn, LogOut, User } from "lucide-react";
 import { authService, type AuthUser } from "@/services/auth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useHealth } from "@/hooks/useHealth";
+import { parseOutsideProvider, whereQuestionsGo } from "@/lib/llmProvider";
 
 export function AuthStatus() {
+  const { data: health } = useHealth();
   const { data: status, isLoading: statusLoading } = useQuery({
     queryKey: ["auth-status"],
     queryFn: () => authService.getStatus(),
@@ -24,13 +27,14 @@ export function AuthStatus() {
   const isLoggedIn = !!user && (user as AuthUser).sub;
 
   if (isDevMode) {
+    const text = `Keine Anmeldung. ${whereQuestionsGo(parseOutsideProvider(health))}`.trim();
     return (
       <Badge
         variant="secondary"
         className="bg-amber-100 text-amber-800 border-amber-200 text-xs"
-        title="Demo: keine Anmeldung. Fragen gehen an Groq."
+        title={text}
       >
-        Demo: keine Anmeldung. Fragen gehen an Groq.
+        {text}
       </Badge>
     );
   }

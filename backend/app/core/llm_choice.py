@@ -62,6 +62,28 @@ def question_text_leaves_this_host(settings: Settings, backend: str) -> bool:
     return "." in host
 
 
+# Names people know, for the hosts our own installations use.
+_PROVIDER_NAMES: dict[str, str] = {
+    "api.scaleway.ai": "Scaleway (Paris)",
+    "api.groq.com": "Groq (USA)",
+}
+
+
+def outside_provider(settings: Settings, backend: str) -> str | None:
+    """Name of the service the question text goes to, or None when it stays here.
+
+    Health is public, so a host we do not know is only called "other": its name
+    could be an internal one.
+    """
+    if not question_text_leaves_this_host(settings, backend):
+        return None
+    if backend == "anthropic":
+        return "Anthropic (USA)"
+    base = (getattr(settings, "openai_api_base", None) or "").strip()
+    host = (urlsplit(base).hostname or "").lower()
+    return _PROVIDER_NAMES.get(host, "other")
+
+
 def sovereignty_for(backend: str, settings: Settings) -> str:
     """full stays on this machine. partial means the question text leaves it."""
     if backend == "ollama":
@@ -165,6 +187,8 @@ def llm_catalog(settings: Settings | None = None) -> dict[str, Any]:
 
     return {
         "default_id": default_id,
+        # Who receives the questions with the default model; null = this machine.
+        "outside_provider": outside_provider(settings, default_backend),
         "header": LLM_CHOICE_HEADER,
         "options": options,
     }

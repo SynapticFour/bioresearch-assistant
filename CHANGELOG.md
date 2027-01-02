@@ -13,6 +13,7 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ### Changed
 
+- **The page names the real receiver of questions.** It said "Groq" in fixed text, also on a local installation without sign-in where the model runs on the same computer. Health now answers `llm.outside_provider` (for example `Scaleway (Paris)`, or `null` when questions stay), and the page says that.
 - The literature CSV calls its last column `Summary (AI-generated)` instead of `Summary`. A script that reads the column by name needs the new name.
 - `docs/COMPLIANCE.md` no longer lists treatment and clinical documentation as uses: BRA is for research and makes no clinical decision.
 
