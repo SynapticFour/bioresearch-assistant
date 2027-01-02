@@ -7,6 +7,15 @@ Versioning: [Semantic Versioning](https://semver.org)
 
 ## [Unreleased]
 
+### Added
+
+- **AI text says that it is AI text** (AI Act Art. 50). The page shows "KI-erzeugt. Bitte an den Quellen prüfen." / "AI-generated. Please check against the sources." next to every paper summary, library answer and notebook suggestion, and marks the element with `data-ai-generated="true"`. In the API, `/library/rag`, `/library/summarize` and `/locus/rag` answer with `ai_generated: true`, papers with `summary_ai_generated`, notebooks with `ai_generated_fields`. `/library/summarize` also names the model in `model_used`.
+
+### Changed
+
+- The literature CSV calls its last column `Summary (AI-generated)` instead of `Summary`. A script that reads the column by name needs the new name.
+- `docs/COMPLIANCE.md` no longer lists treatment and clinical documentation as uses: BRA is for research and makes no clinical decision.
+
 ## [0.2.24] - 2027-01-01
 
 ### Fixed

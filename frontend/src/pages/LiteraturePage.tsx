@@ -12,6 +12,8 @@ import {
   FlaskConical,
   ListChecks,
 } from "lucide-react";
+import { AiText } from "@/components/AiText";
+import { PAPERS_CSV_HEADER } from "@/lib/aiMark";
 import { literature } from "@/api/endpoints";
 import type { Paper } from "@/types";
 import { useToast } from "@/contexts/ToastContext";
@@ -267,7 +269,6 @@ function SkeletonCards() {
 }
 
 function exportPapersCsv(papers: Paper[], query: string): void {
-  const header = "PMID,Title,Authors,Year,Journal,Abstract,Summary\n";
   const escape = (s: string) =>
     `"${String(s ?? "").replace(/"/g, '""')}"`;
   const rows = papers.map(
@@ -282,7 +283,7 @@ function exportPapersCsv(papers: Paper[], query: string): void {
         (p.summary ?? "").replace(/\s+/g, " "),
       ].map(escape).join(",")
   );
-  const csv = header + rows.join("\n");
+  const csv = PAPERS_CSV_HEADER + rows.join("\n");
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -365,7 +366,9 @@ function PaperCard({
       {paper.summary && (
         <div className="mb-3 rounded-lg bg-teal-50 p-3 text-sm text-slate-800 border border-teal-100">
           <span className="font-medium text-teal-800">KI-Zusammenfassung</span>
-          <p className="mt-1">{paper.summary}</p>
+          <AiText>
+            <p className="mt-1">{paper.summary}</p>
+          </AiText>
         </div>
       )}
       {(paper.keywords?.length ?? 0) > 0 && (
@@ -450,7 +453,9 @@ function PaperDetailModal({
           {paper.summary && (
             <div>
               <h4 className="mb-1 text-sm font-semibold text-slate-700">KI-Zusammenfassung</h4>
-              <p className="text-sm text-slate-700">{paper.summary}</p>
+              <AiText>
+                <p className="text-sm text-slate-700">{paper.summary}</p>
+              </AiText>
             </div>
           )}
           {(paper.key_findings?.length ?? 0) > 0 && (

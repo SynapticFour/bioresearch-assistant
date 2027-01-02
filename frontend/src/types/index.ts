@@ -11,6 +11,8 @@ export interface Paper {
   year: string | null;
   journal: string;
   summary?: string;
+  /** True when a language model wrote `summary`. */
+  summary_ai_generated?: boolean;
   /** Key findings (when from enriched API). */
   key_findings?: string[];
   /** Methods (when from enriched API). */
@@ -130,6 +132,8 @@ export interface RAGSource {
 
 export interface RAGResponse {
   answer: string;
+  /** Always true: a language model wrote `answer`. */
+  ai_generated?: boolean;
   sources: RAGSource[];
   question: string;
   model_used: string;

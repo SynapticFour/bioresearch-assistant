@@ -12,6 +12,7 @@ import {
   Search,
   Package,
 } from "lucide-react";
+import { AiText } from "@/components/AiText";
 import { renderMarkdownSafe } from "@/lib/markdown";
 import { library as libraryApi } from "@/api/endpoints";
 import { useFeatureFlags } from "@/hooks/useFeatureFlags";
@@ -124,21 +125,23 @@ function PaperCard({
               </button>
             )}
           </div>
-          <p
-            className="text-sm text-slate-700"
-            style={
-              !isSummaryExpanded
-                ? {
-                    display: "-webkit-box",
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: "vertical" as const,
-                    overflow: "hidden",
-                  }
-                : undefined
-            }
-          >
-            {displaySummary}
-          </p>
+          <AiText>
+            <p
+              className="text-sm text-slate-700"
+              style={
+                !isSummaryExpanded
+                  ? {
+                      display: "-webkit-box",
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: "vertical" as const,
+                      overflow: "hidden",
+                    }
+                  : undefined
+              }
+            >
+              {displaySummary}
+            </p>
+          </AiText>
           {showCachedBadge && (
             <span className="mt-2 block text-xs text-gray-400">
               {isFromCache ? "📦 Gespeicherte Zusammenfassung" : "✨ Neu generiert"}
@@ -794,12 +797,14 @@ export function LibraryPage() {
           {ragResult && (
             <div className="space-y-4 border-t border-slate-200 pt-4">
               <h3 className="font-semibold text-slate-800">💬 Antwort</h3>
-              <div
-                className="prose prose-sm max-w-none text-slate-700"
-                dangerouslySetInnerHTML={{
-                  __html: renderMarkdownSafe(ragResult.answer),
-                }}
-              />
+              <AiText>
+                <div
+                  className="prose prose-sm max-w-none text-slate-700"
+                  dangerouslySetInnerHTML={{
+                    __html: renderMarkdownSafe(ragResult.answer),
+                  }}
+                />
+              </AiText>
               <div>
                 <h4 className="mb-2 text-sm font-medium text-slate-700">
                   📚 Verwendete Quellen ({ragResult.sources.length} Papers)

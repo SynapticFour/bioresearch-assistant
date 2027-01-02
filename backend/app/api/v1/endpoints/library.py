@@ -129,6 +129,8 @@ async def summarize_paper(
     if paper.summary and paper.summary_language == language:
         return {
             "summary": paper.summary,
+            "ai_generated": True,
+            "model_used": paper.summary_model,
             "cached": True,
             "language": language,
         }
@@ -154,6 +156,8 @@ async def summarize_paper(
         await db.commit()
         return {
             "summary": result.summary,
+            "ai_generated": True,
+            "model_used": summary_model,
             "cached": False,
             "language": language,
         }

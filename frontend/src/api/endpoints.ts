@@ -660,6 +660,8 @@ export interface NotebookItem {
   linked_phenopacket_ids: string[];
   ai_summary: string | null;
   ai_next_steps: string | null;
+  /** Names of the fields a language model wrote. */
+  ai_generated_fields?: string[];
   created_at: string | null;
   updated_at: string | null;
 }

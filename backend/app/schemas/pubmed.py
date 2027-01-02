@@ -1,6 +1,6 @@
 """Pydantic models for PubMed article data from NCBI E-utilities."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 
 class QueryValidationRequest(BaseModel):
@@ -38,6 +38,14 @@ class PubMedSearchResponse(BaseModel):
         default=None,
         description="Semantic similarity score (0-100%)",
     )
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description="True when `summary` holds text written by a language model (AI Act Art. 50)"
+    )
+    @property
+    def summary_ai_generated(self) -> bool:
+        """A stored summary always comes from the language model, never from PubMed."""
+        return bool((self.summary or "").strip())
 
 
 class LiteratureStatsResponse(BaseModel):
