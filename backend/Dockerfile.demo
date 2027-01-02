@@ -1,4 +1,6 @@
-# Slim demo image. Groq is an HTTP API. Workflow runs are Ferrum WES.
+# Slim demo image. The language model is an HTTP API. Workflow runs are Ferrum WES.
+# The host sets the provider: OPENAI_BASE_URL, OPENAI_MODEL and OPENAI_API_KEY belong
+# together in its env file. The values below are only the fallback.
 # Build from this directory: docker build -f Dockerfile.demo -t bra-demo:slim .
 # Login uses the same broker as Ferrum. Set OIDC_ISSUER to that broker
 # (http://aai-broker:8080 inside the demo compose) and OIDC_PROFILE=broker.

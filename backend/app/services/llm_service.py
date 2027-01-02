@@ -13,7 +13,7 @@ from app.schemas.llm import BiologicalEntities, PaperSummary
 
 logger = logging.getLogger(__name__)
 
-# Local Ollama on a laptop can take minutes. The demo sets LLM_TIMEOUT (Groq).
+# Local Ollama on a laptop can take minutes. The demo sets LLM_TIMEOUT.
 LLM_TIMEOUT = 300.0
 
 

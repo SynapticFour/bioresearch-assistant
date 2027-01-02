@@ -1,5 +1,6 @@
 """Per-request LLM allowlist."""
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -8,6 +9,7 @@ from app.core.llm_choice import (
     apply_request_choice,
     current_choice,
     llm_catalog,
+    outside_provider,
     parse_choice,
     reset_request_choice,
     resolve_backend,
@@ -105,3 +107,25 @@ def test_request_choice_overrides_backend():
     finally:
         reset_request_choice(token)
     assert resolve_backend(settings) == "ollama"
+
+
+@pytest.mark.parametrize(
+    ("backend", "base", "name"),
+    [
+        ("openai_compatible", "https://api.scaleway.ai/v1", "Scaleway (Paris)"),
+        ("openai_compatible", "https://api.groq.com/openai/v1", "Groq (USA)"),
+        ("openai_compatible", "https://llm.intern.example.org/v1", "other"),
+        ("openai_compatible", "http://localhost:30000/v1", None),
+        ("anthropic", "", "Anthropic (USA)"),
+        ("ollama", "", None),
+    ],
+)
+def test_outside_provider_names_who_gets_the_question(
+    backend: str, base: str, name: str | None
+) -> None:
+    settings = SimpleNamespace(openai_api_base=base)
+    assert outside_provider(settings, backend) == name  # type: ignore[arg-type]
+
+
+def test_catalog_says_when_nobody_outside_gets_the_question() -> None:
+    assert llm_catalog(_settings())["outside_provider"] is None
