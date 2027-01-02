@@ -1,5 +1,7 @@
 """Pydantic schemas for RAG (Frag deine Bibliothek) API."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -37,6 +39,10 @@ class RAGResponse(BaseModel):
     """Response for POST /library/rag."""
 
     answer: str = Field(..., description="LLM-generated answer")
+    ai_generated: Literal[True] = Field(
+        default=True,
+        description="`answer` was written by a language model (AI Act Art. 50)",
+    )
     sources: list[RAGSource] = Field(default_factory=list, description="Verwendete Papers")
     question: str = Field(..., description="Eingabefrage")
     model_used: str = Field(..., description="z.B. mistral oder claude")

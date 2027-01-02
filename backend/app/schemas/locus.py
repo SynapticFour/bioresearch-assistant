@@ -1,5 +1,7 @@
 """Locus (curated RAG) API schemas."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -40,6 +42,10 @@ class LocusRAGResponse(BaseModel):
     """Response for POST /locus/rag."""
 
     answer: str
+    ai_generated: Literal[True] = Field(
+        default=True,
+        description="`answer` was written by a language model (AI Act Art. 50)",
+    )
     sources: list[LocusSource] = Field(default_factory=list)
     question: str
     model_used: str

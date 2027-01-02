@@ -99,6 +99,10 @@ def _notebook_to_dict(n: Notebook) -> dict:
         else [],
         "ai_summary": n.ai_summary,
         "ai_next_steps": n.ai_next_steps,
+        # Names of the fields a language model wrote (AI Act Art. 50).
+        "ai_generated_fields": [
+            name for name in ("ai_summary", "ai_next_steps") if getattr(n, name)
+        ],
         "format": n.content_format or "markdown",
         "created_at": n.created_at.isoformat() if n.created_at else None,
         "updated_at": n.updated_at.isoformat() if n.updated_at else None,

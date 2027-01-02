@@ -37,7 +37,6 @@ Verantwortliche auf folgende Rechtsgrundlagen stützen **möchten**:
 | Szenario | Rechtsgrundlage |
 |----------|----------------|
 | Klinische Forschung | Art. 9 Abs. 2 lit. j DSGVO + §27 BDSG |
-| Behandlung | Art. 9 Abs. 2 lit. h DSGVO |
 | Einwilligung | Art. 6 Abs. 1 lit. a + Art. 9 Abs. 2 lit. a |
 
 ### 1.2 Pseudonymisierung (Art. 4 Nr. 5 DSGVO)
@@ -82,7 +81,7 @@ BioResearch Assistant verarbeitet:
 | Datenkategorie | Zweck | Speicherort |
 |----------------|-------|-------------|
 | Paper-Abstracts | Literaturrecherche | Lokal (PostgreSQL) |
-| Phenopackets | Klinische Dokumentation | Lokal (PostgreSQL) |
+| Phenopackets | Phänotypdaten für die Forschung | Lokal (PostgreSQL) |
 | Pseudonym-Mappings | DSGVO-Compliance | Lokal (verschlüsselt) |
 | Audit Logs | Nachvollziehbarkeit | Lokal (PostgreSQL) |
 | Embeddings | Semantische Suche | Lokal (pgvector) |
@@ -95,6 +94,24 @@ BioResearch Assistant verarbeitet:
 | Löschung (Art. 17) | Delete-Endpunkte | DELETE /… APIs |
 | Portabilität (Art. 20) | Exportfunktionen | FAIR Export (JSON/ZIP) |
 | Widerspruch (Art. 21) | Datenisolation, Filter | User/Team Isolation |
+
+### 1.7 Kennzeichnung von KI-Text (KI-Verordnung, Art. 50)
+
+**Zweck:** BioResearch Assistant hilft Forschenden, Literatur zu suchen, zusammenzufassen und
+Fragen an die eigene Sammlung zu stellen. Er ist nicht für Diagnose, Behandlung oder klinische
+Entscheidungen bestimmt.
+
+| Ausgabe | Sichtbar auf der Seite | Maschinenlesbar |
+|---------|------------------------|-----------------|
+| Antwort der Bibliothek | „KI-erzeugt. Bitte an den Quellen prüfen.“ | `ai_generated` in `/library/rag` |
+| Zusammenfassung eines Papers | wie oben | `ai_generated` in `/library/summarize`, `summary_ai_generated` am Paper |
+| Vorschläge im Notizbuch | wie oben | `ai_generated_fields` am Notizbuch |
+| Antwort von Locus | keine eigene Seite | `ai_generated` in `/locus/rag` |
+| CSV der Literatursuche | Spalte „Summary (AI-generated)“ | Spaltenname |
+
+Die Seite setzt zusätzlich `data-ai-generated="true"` am Text. Kopiert jemand den Text in ein
+anderes Dokument oder in den Inhalt eines Notizbuchs, geht die Kennzeichnung verloren. Ob diese
+Maßnahmen im Einzelfall genügen, ist rechtlich zu prüfen.
 
 ---
 

@@ -142,6 +142,8 @@ async def test_summarize_paper_generates_new_summary(async_client: AsyncClient) 
         )
     assert resp.status_code == 200
     assert resp.json().get("summary")
+    assert resp.json()["ai_generated"] is True
+    assert resp.json()["model_used"]
 
 
 @pytest.mark.asyncio
